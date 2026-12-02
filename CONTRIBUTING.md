@@ -33,6 +33,17 @@ Run `npm run validate -- --list` to see every rule with its severity. Rules and 
 - **Pack:** releases are CalVer tags `YYYY.MM.DD.N`, created automatically after Validate passes on `main`. Preview the next release with `npm run release:preview`.
 - **Distribution:** `npx skills add outboundsync/skills` installs from `main`, so a merge is live for new installs immediately. There is no npm package; don't add one.
 
+## Claude Code plugin
+
+The repo root is also a Claude Code plugin and its own marketplace: `.claude-plugin/marketplace.json` lists one plugin with `"source": "./"`, and `.claude-plugin/plugin.json` adds the hosted MCP server. Claude Code finds every `skills/<name>/SKILL.md` on its own, so a new skill needs no manifest change. Keep these rules (the `plugin-manifest` validator rule enforces them):
+
+- Don't set `version` in either manifest. Without one, Claude Code versions the plugin by commit SHA, so every merge to `main` is a new plugin version, the same as `npx skills add`. A pinned version would freeze installs until someone bumped it by hand.
+- The MCP `Authorization` header stays `Bearer ${OUTBOUNDSYNC_API_KEY}`. Never put a key in it.
+- The MCP server sits inline in `plugin.json`, not in a root `.mcp.json`, because Claude Code would also load a root `.mcp.json` as a project server for anyone who opens this repo.
+- `.claude-plugin/icon.png` is the directory listing icon (square PNG, 512–2048 px).
+
+Check it with `claude plugin validate .` (expect a "No version specified" warning; that's intended).
+
 ## Changelog promotion
 
 Automatic. On each release, `release-calver.yml` runs `release-calver.mjs --apply`, which moves the curated `## Unreleased` lines under `## [YYYY.MM.DD.N] - YYYY-MM-DD`, then publishes the tag and GitHub release. The CHANGELOG change lands on `main` through a short-lived PR (`chore(release): CHANGELOG for <tag>`, `scripts/release-changelog-pr.sh`). `main` has no required checks, so the workflow squash-merges that PR with `GITHUB_TOKEN` as soon as GitHub reports it mergeable. That merge starts no workflow, and its subject never counts toward a release, so it can't loop. If `main` ever requires checks, add the repository secret `RELEASE_PR_TOKEN` (a fine-grained token limited to this repo with Contents and Pull requests read/write) so the PR can run CI before it merges. Without it, the PR stays open for a maintainer. An empty `## Unreleased` changes nothing. Contributors only add lines under `## Unreleased`; do not hand-edit release sections. If the bot PR fails (for example, it conflicts with a newer commit on `main`), move that tag's lines by hand in a normal PR.

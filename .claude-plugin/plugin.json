@@ -1,0 +1,27 @@
+{
+  "name": "outboundsync",
+  "displayName": "OutboundSync",
+  "description": "OutboundSync Agent Skills (launch preflight, Sync Monitoring, CRM analysis, cold copy, deliverability, directory) plus the hosted OutboundSync MCP server. MCP tools need OUTBOUNDSYNC_API_KEY.",
+  "author": {
+    "name": "OutboundSync",
+    "email": "support@outboundsync.com",
+    "url": "https://outboundsync.com"
+  },
+  "homepage": "https://outboundsync.com/docs/skills/",
+  "repository": "https://github.com/outboundsync/skills",
+  "documentationUrl": "https://outboundsync.com/docs/mcp/setup/",
+  "supportUrl": "mailto:support@outboundsync.com",
+  "privacyPolicyUrl": "https://outboundsync.com/privacy-policy/",
+  "termsOfServiceUrl": "https://outboundsync.com/terms-of-service/",
+  "license": "MIT",
+  "keywords": ["outboundsync", "outbound", "sales", "crm", "hubspot", "salesforce", "deliverability", "mcp", "agent-skills"],
+  "mcpServers": {
+    "outboundsync": {
+      "type": "http",
+      "url": "https://mcp.outboundsync.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${OUTBOUNDSYNC_API_KEY}"
+      }
+    }
+  }
+}

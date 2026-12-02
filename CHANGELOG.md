@@ -10,6 +10,8 @@ Curated, human-written notes for the OutboundSync Agent Skills pack. The pack us
 
 ## Unreleased
 
+- **Claude Code plugin**: `/plugin marketplace add outboundsync/skills`, then `/plugin install outboundsync@outboundsync`, installs all 15 skills plus the hosted OutboundSync MCP server (`Authorization: Bearer ${OUTBOUNDSYNC_API_KEY}`). New validator rule `plugin-manifest` (OS-1249).
+
 ## [2026.12.02.0] - 2026-12-02
 
 - **api** (1.7.0): documents workspace reads and writes (`/workspace`, members, invitations, allowed email domains) and `GET /me` `workspace` (`{ id, name, role }` or null). This skill calls the reads only.

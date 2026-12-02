@@ -9,6 +9,7 @@ import links from './links.mjs';
 import linksEscapeSkill from './links-escape-skill.mjs';
 import metadata from './metadata.mjs';
 import outputContract from './output-contract.mjs';
+import pluginManifest from './plugin-manifest.mjs';
 import readmeIndex from './readme-index.mjs';
 import scoreMeter from './score-meter.mjs';
 import secrets from './secrets.mjs';
@@ -34,6 +35,7 @@ export const rules = [
   secrets,
   skillsOnlyDocs,
   readmeIndex,
+  pluginManifest,
   versionBumped,
   ...crmAnalysis,
 ];

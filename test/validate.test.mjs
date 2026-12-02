@@ -27,6 +27,18 @@ function ruleIds(overrides, opts = {}) {
   return [...new Set(diagnosticsFor(overrides, opts).filter((d) => d.severity === 'error').map((d) => d.rule))].sort();
 }
 
+/** A valid .claude-plugin/ pair; overrides tweak the plugin, its entry, or the MCP auth header. */
+function pluginFiles({ plugin = {}, entry = {}, auth = 'Bearer ${OUTBOUNDSYNC_API_KEY}' } = {}) {
+  return {
+    '.claude-plugin/marketplace.json': JSON.stringify({ name: 'outboundsync', owner: { name: 'OutboundSync' }, plugins: [{ name: 'outboundsync', source: './', ...entry }] }),
+    '.claude-plugin/plugin.json': JSON.stringify({
+      name: 'outboundsync',
+      mcpServers: { outboundsync: { type: 'http', url: 'https://mcp.outboundsync.com/mcp', headers: { Authorization: auth } } },
+      ...plugin,
+    }),
+  };
+}
+
 test('a minimal valid repo produces no diagnostics', () => {
   assert.deepEqual(ruleIds({}), []);
 });
@@ -82,6 +94,11 @@ const cases = [
   ['skills-only-docs: script under skills/', { 'skills/demo/run.sh': 'echo hi\n' }, ['skills-only-docs']],
   ['readme-index: skill missing from README', { 'README.md': readmeFor([]) }, ['readme-index']],
   ['readme-index: README lists a removed skill', { 'README.md': readmeFor(['demo', 'gone']) }, ['links', 'readme-index']],
+  ['plugin-manifest: valid plugin', pluginFiles(), []],
+  ['plugin-manifest: literal key in the MCP header', pluginFiles({ auth: 'Bearer osapi_abcdefghijklmnop' }), ['plugin-manifest']],
+  ['plugin-manifest: pinned version', pluginFiles({ plugin: { version: '1.0.0' } }), ['plugin-manifest']],
+  ['plugin-manifest: entry name and source drift', pluginFiles({ entry: { name: 'other', source: './plugins/other' } }), ['plugin-manifest']],
+  ['plugin-manifest: plugin.json missing', { ...pluginFiles(), '.claude-plugin/plugin.json': null }, ['plugin-manifest']],
 ];
 
 for (const [name, overrides, expected] of cases) {

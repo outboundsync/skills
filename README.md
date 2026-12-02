@@ -114,7 +114,28 @@ npx skills update -g   # skills installed with -g
 npx skills update -p   # skills installed in this project
 ```
 
-This GitHub repo is the only distribution channel. The pack is not published to npm.
+This GitHub repo is the only distribution channel, for `npx skills` and the [Claude Code plugin](#claude-code-plugin) alike. The pack is not published to npm.
+
+## Claude Code plugin
+
+One install brings all 15 skills and the hosted [OutboundSync MCP](https://outboundsync.com/docs/mcp/) server. Export your key first, then start Claude Code from that shell:
+
+```bash
+export OUTBOUNDSYNC_API_KEY=osapi_...
+```
+
+In Claude Code:
+
+```text
+/plugin marketplace add outboundsync/skills
+/plugin install outboundsync@outboundsync
+```
+
+Or in one step (Claude Code 2.1.275+): `/plugin install outboundsync --marketplace outboundsync/skills`. From a shell: `claude plugin marketplace add outboundsync/skills`, then `claude plugin install outboundsync@outboundsync`.
+
+Run `/reload-plugins`, then ask for `get_me` to check the key. The MCP server sends `Authorization: Bearer ${OUTBOUNDSYNC_API_KEY}`, so the variable must be set in the environment Claude Code starts from. The account-free skills work without it. Claude Code doesn't auto-update third-party marketplaces by default. To pick up new commits, run `claude plugin marketplace update outboundsync`, then `claude plugin update outboundsync@outboundsync`.
+
+The plugin is this repo: [`.claude-plugin/`](.claude-plugin/) holds the marketplace and plugin manifests, and the skills come straight from [`skills/`](skills/). Already installed the skills with `npx skills` or the MCP with `claude mcp add`? Remove those copies to avoid duplicate skills and tools.
 
 ## OpenClaw marketplace (optional)
 
