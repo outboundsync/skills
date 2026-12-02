@@ -1,0 +1,18 @@
+{
+  "name": "outboundsync",
+  "description": "OutboundSync's Claude Code plugin: the 15 OutboundSync Agent Skills plus the hosted OutboundSync MCP server.",
+  "owner": {
+    "name": "OutboundSync",
+    "email": "support@outboundsync.com",
+    "url": "https://outboundsync.com"
+  },
+  "plugins": [
+    {
+      "name": "outboundsync",
+      "source": "./",
+      "description": "OutboundSync Agent Skills (launch preflight, Sync Monitoring, CRM analysis, cold copy, deliverability, directory) plus the hosted OutboundSync MCP server. MCP tools need OUTBOUNDSYNC_API_KEY.",
+      "category": "productivity",
+      "tags": ["sales", "outbound", "crm", "hubspot", "salesforce", "deliverability", "mcp"]
+    }
+  ]
+}
