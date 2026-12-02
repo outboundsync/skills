@@ -32,7 +32,7 @@ Render these as **`· UNVERIFIED — <reason>`** (include the status code), neve
 - a response whose body is not JSON — the hosting layer can answer before the API during a deploy or incident; retry with backoff, and report UNVERIFIED until it succeeds
 - a `504` from the 20s query limit on `/contacts/outreach`, `/account/metrics`, `/syncs`, `/syncs/metrics`, `/sources/:sourceId/syncs`, `/requests/metrics`, or `/destinations/:id/deliveries/metrics` — narrow `from`/`to` or pass `connectionId`, or retry shortly. A `504` on `/contacts/outreach` is UNVERIFIED, not "not contacted"
 
-A `404` `"Cannot GET …"` on a path you expected means **the route is not shipped** — do not retry or invent it. A `404` on a workspace route is `WorkspaceError` (`WORKSPACE_NOT_FOUND`, `DOMAIN_NOT_FOUND`, `INVITATION_NOT_FOUND`, or `MEMBER_NOT_FOUND`) — the route exists.
+A `404` `"Cannot GET …"` on a path you expected means **the route is not shipped** — do not retry or invent it. A `404` on a workspace route is `WorkspaceError` (`WORKSPACES_NOT_ENABLED`, `WORKSPACE_NOT_FOUND`, `DOMAIN_NOT_FOUND`, `INVITATION_NOT_FOUND`, or `MEMBER_NOT_FOUND`) — the route exists. `WORKSPACES_NOT_ENABLED` means workspaces are not switched on for this server (returned before the key is checked); do not retry.
 
 `403` messages to relay verbatim: missing `write` scope · "Webhook endpoint management requires an account-scoped API key" · "Platform webhooks are not enabled for this account" (`canUseWebhooks` off — also blocks **reads** of `/webhooks*` and `/events`) · "Block lists are not enabled for this connection". On `/workspace*`, relay `code` and `permission` instead of expecting those sentences. Missing API access on `GET /workspace` still uses the standard error body.
 
