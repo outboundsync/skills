@@ -10,6 +10,8 @@ Curated, human-written notes for the OutboundSync Agent Skills pack. The pack us
 
 ## Unreleased
 
+## [2026.12.03.0] - 2026-12-03
+
 - **Codex plugin**: `codex plugin marketplace add outboundsync/skills`, then `codex plugin add outboundsync@outboundsync`, installs all 15 skills plus the hosted OutboundSync MCP server (Bearer token from `OUTBOUNDSYNC_API_KEY`). New `.codex-plugin/plugin.json`; the `plugin-manifest` rule now checks it too (OS-1250).
 
 ## [2026.12.02.1] - 2026-12-02
