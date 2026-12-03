@@ -20,7 +20,7 @@ Empty / omitted `enabledEvents` on create = all **subscribable** active types (n
 | --- | --- | --- |
 | `reconnect` | Auth expired, invalid or revoked tokens, app not installed, Salesforce `INVALID_SESSION_ID` that persists after a fresh-token retry | Reconnect the CRM in the dashboard |
 | `billing` | CRM HTTP 402 / plan or storage limit | Upgrade the CRM plan or free capacity |
-| `config` | Missing sequencer API key, required field mapping, unsupported event | Fix the source or field mapping |
+| `config` | Missing sequencer API key, required field mapping, missing or hidden OutboundSync Salesforce custom field (`OS…__c`), unsupported event | Fix the source or field mapping; for a missing `OS…__c` field, run **Create Fields** in the source settings with the integration user's profile selected |
 | `not_found` | Update-only mode and no record matched | Create the CRM record or turn off update-only |
 | `rate_limited` | CRM HTTP 429 | Check [automatic retries](#automatic-retries); a sync still `error` after them needs `retry_sync` or support |
 | `network_transient` | Provider 5xx, network errors, token-refresh or record lock, a first Salesforce `INVALID_SESSION_ID` (retried once with a fresh token) | Same as `rate_limited` |
@@ -60,6 +60,6 @@ Namespace held; not delivered yet:
 - `connection.created` / `degraded` / `restored` / `removed`
 - `blocklist.*` (including health variants)
 - `destination.*` (forward failed/recovered)
-- Provisional record-write names (`contact.created` / `company.created` — may become `sync.*`)
+- `sync.contact_created` / `sync.company_created` / `sync.duplicate_detected` (record writes; HubSpot and Salesforce connections only)
 
 Always prefer the API error’s list of available types over guessing.
