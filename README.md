@@ -137,6 +137,17 @@ Run `/reload-plugins`, then ask for `get_me` to check the key. The MCP server se
 
 The plugin is this repo: [`.claude-plugin/`](.claude-plugin/) holds the marketplace and plugin manifests, and the skills come straight from [`skills/`](skills/). Already installed the skills with `npx skills` or the MCP with `claude mcp add`? Remove those copies to avoid duplicate skills and tools.
 
+### Codex
+
+The same repo is a Codex plugin marketplace:
+
+```bash
+codex plugin marketplace add outboundsync/skills
+codex plugin add outboundsync@outboundsync
+```
+
+Codex sends `OUTBOUNDSYNC_API_KEY` as the Bearer token (`bearer_token_env_var`), so set it in the environment Codex starts from, then ask for `get_me`. Update later with `codex plugin marketplace upgrade outboundsync`. The Codex manifest is [`.codex-plugin/plugin.json`](.codex-plugin/plugin.json).
+
 ## OpenClaw marketplace (optional)
 
 ClawHub is discovery/update for OpenClaw users. **Not required** — `npx skills … -a openclaw -g` already installs into OpenClaw.

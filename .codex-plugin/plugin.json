@@ -1,0 +1,32 @@
+{
+  "name": "outboundsync",
+  "description": "OutboundSync Agent Skills (launch preflight, Sync Monitoring, CRM analysis, cold copy, deliverability, directory) plus the hosted OutboundSync MCP server. MCP tools need OUTBOUNDSYNC_API_KEY.",
+  "author": {
+    "name": "OutboundSync",
+    "email": "support@outboundsync.com",
+    "url": "https://outboundsync.com"
+  },
+  "homepage": "https://outboundsync.com/docs/skills/",
+  "repository": "https://github.com/outboundsync/skills",
+  "license": "MIT",
+  "keywords": ["outboundsync", "outbound", "sales", "crm", "hubspot", "salesforce", "deliverability", "mcp", "agent-skills"],
+  "skills": "./skills/",
+  "mcpServers": {
+    "outboundsync": {
+      "url": "https://mcp.outboundsync.com/mcp",
+      "bearer_token_env_var": "OUTBOUNDSYNC_API_KEY"
+    }
+  },
+  "interface": {
+    "displayName": "OutboundSync",
+    "shortDescription": "Outbound-to-CRM sync checks, skills, and the OutboundSync MCP",
+    "longDescription": "OutboundSync syncs sequencers (Instantly, Smartlead, EmailBison, HeyReach and more) to HubSpot and Salesforce. This plugin adds the 15 OutboundSync Agent Skills and connects the hosted OutboundSync MCP server. Set OUTBOUNDSYNC_API_KEY to a dashboard API key (Platform access → API keys) for the MCP tools.",
+    "developerName": "OutboundSync",
+    "category": "Productivity",
+    "websiteURL": "https://outboundsync.com",
+    "privacyPolicyURL": "https://outboundsync.com/privacy-policy/",
+    "termsOfServiceURL": "https://outboundsync.com/terms-of-service/",
+    "logo": "./.claude-plugin/icon.png",
+    "composerIcon": "./.claude-plugin/icon.png"
+  }
+}
