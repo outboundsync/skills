@@ -5,6 +5,10 @@ const MARKETPLACE = '.claude-plugin/marketplace.json';
 const PLUGIN = '.claude-plugin/plugin.json';
 const MCP_URL = 'https://mcp.outboundsync.com/mcp';
 const AUTH_HEADER = 'Bearer ${OUTBOUNDSYNC_API_KEY}';
+// Codex reads .codex-plugin/plugin.json first. It ignores `headers` on plugin MCP
+// servers, so the key comes from bearer_token_env_var instead.
+const CODEX_PLUGIN = '.codex-plugin/plugin.json';
+const KEY_ENV_VAR = 'OUTBOUNDSYNC_API_KEY';
 
 function parse(model, file, out) {
   const raw = model.text(file);
@@ -23,7 +27,7 @@ function parse(model, file, out) {
 export default {
   id: 'plugin-manifest',
   docRef: 'CONTRIBUTING.md#claude-code-plugin',
-  description: 'The Claude Code plugin lists one root plugin, matches its manifest, points at the hosted MCP with an env-var key, and pins no version.',
+  description: 'The Claude Code and Codex plugins list one root plugin, match each other, point at the hosted MCP with an env-var key, and pin no version.',
   check(model) {
     if (!model.exists(MARKETPLACE)) return [];
     const out = [];
@@ -50,6 +54,25 @@ export default {
       if (server.url !== MCP_URL) out.push({ file: PLUGIN, line: 0, msg: `mcpServers.outboundsync.url must be ${MCP_URL}` });
       if (server.headers?.Authorization !== AUTH_HEADER) {
         out.push({ file: PLUGIN, line: 0, msg: `mcpServers.outboundsync Authorization header must be exactly "${AUTH_HEADER}" (never a literal key)` });
+      }
+    }
+
+    if (model.exists(CODEX_PLUGIN)) {
+      const codex = parse(model, CODEX_PLUGIN, out);
+      if (codex) {
+        if (codex.name !== plugin.name) out.push({ file: CODEX_PLUGIN, line: 0, msg: `name ${JSON.stringify(codex.name)} must match ${PLUGIN} name ${JSON.stringify(plugin.name)}` });
+        if ('version' in codex) out.push({ file: CODEX_PLUGIN, line: 0, msg: 'do not set "version"; installs track the commit (see CONTRIBUTING.md)' });
+        if (codex.skills !== './skills/') out.push({ file: CODEX_PLUGIN, line: 0, msg: `skills must be "./skills/", got ${JSON.stringify(codex.skills)}` });
+        const cs = codex.mcpServers?.outboundsync;
+        if (!cs) {
+          out.push({ file: CODEX_PLUGIN, line: 0, msg: 'mcpServers.outboundsync is missing' });
+        } else {
+          if (cs.url !== MCP_URL) out.push({ file: CODEX_PLUGIN, line: 0, msg: `mcpServers.outboundsync.url must be ${MCP_URL}` });
+          if (cs.bearer_token_env_var !== KEY_ENV_VAR) out.push({ file: CODEX_PLUGIN, line: 0, msg: `mcpServers.outboundsync.bearer_token_env_var must be "${KEY_ENV_VAR}"` });
+          for (const key of ['headers', 'http_headers', 'env_http_headers']) {
+            if (key in cs) out.push({ file: CODEX_PLUGIN, line: 0, msg: `mcpServers.outboundsync must not set "${key}"; use bearer_token_env_var (never a literal key)` });
+          }
+        }
       }
     }
     return out;
