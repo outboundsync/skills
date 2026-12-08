@@ -10,6 +10,8 @@ Curated, human-written notes for the OutboundSync Agent Skills pack. The pack us
 
 ## Unreleased
 
+- **api** (1.7.1): `GET /workspace` `permissions[]` includes `audit.read`. `replay_destination_delivery` returns `409` when destinations are not on the connection's plan (this skill still does not call it).
+
 ## [2026.12.03.1] - 2026-12-03
 
 - **sync-monitoring** 1.4.3: reserved record-write events are now named `sync.contact_created`, `sync.company_created` and `sync.duplicate_detected` (HubSpot and Salesforce only; OS-2234). The `config` remediation row covers a missing or hidden OutboundSync Salesforce `OS…__c` field and the **Create Fields** fix (OS-1462).

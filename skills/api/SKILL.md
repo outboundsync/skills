@@ -16,7 +16,7 @@ license: MIT
 compatibility: Requires OUTBOUNDSYNC_API_KEY in the environment and HTTPS access to app.outboundsync.com for live calls, or OutboundSync MCP connected at https://mcp.outboundsync.com/mcp with the same Bearer key.
 metadata:
   author: outboundsync
-  version: "1.7.0"
+  version: "1.7.1"
 ---
 
 # OutboundSync API v1
@@ -133,7 +133,7 @@ If the ask spans launch readiness and Sync Monitoring, say which skill runs firs
 
 List these under `### Plan` Caution only when relevant; never perform them:
 
-- `retry_sync` (`POST /syncs/:id/retry`) and `replay_destination_delivery` (`POST /destinations/:id/deliveries/:deliveryId/replay`).
+- `retry_sync` (`POST /syncs/:id/retry`) and `replay_destination_delivery` (`POST /destinations/:id/deliveries/:deliveryId/replay`). Replay returns `409` when destinations are not on the connection's plan (`capabilities.destinations` is false); the message is `Destinations are not enabled for this connection` and nothing is queued.
 - `retry_source_syncs` (`POST /sources/:sourceId/syncs/retry`). HubSpot/Salesforce only. Enqueues recorded errors from the last 30 days (warnings skipped; a sync with no result stays on `retry_sync`). One bulk retry per source per 24 hours. A `409` inside that window returns `retryAvailableAt` and `retryAfterSeconds`. A non-HubSpot/Salesforce source, or a connection or source that is paused or not entitled to sync, is a plain `409` (`message` only) and does not start the window. The dashboard's **Retry failed** button on a source shares the same 24-hour window. `queued: true` means the batch was accepted, including when nothing was eligible. Retry one recorded error with `retry_sync` and read it back to success before the bulk call: the bulk call spends the 24-hour window even when the underlying issue is still broken. `POST /syncs/:id/retry` has no daily limit and stays available during that window.
 - `pause_blocklist` / `resync_blocklist` (`POST /blocklists/:id/pause|resync`). SEP push is additive — neither clears the sequencer. Scheduled-reload recipe: (1) `list_blocklists` → pick `id`; (2) optionally clear the list **in the sequencer**; (3) `resync_blocklist` (needs `write`); (4) on `409`, back off; (5) poll `list_blocklists` until `status` leaves `FETCHING`/`SYNCING`, or read `lastError`.
 - Workspace mutations: `update_workspace`, `create_workspace_domain`, `update_workspace_domain`, `remove_workspace_domain`, `create_workspace_invitation`, `revoke_workspace_invitation`, `update_workspace_member`, `remove_workspace_member`. Each needs `write` and the role permission named in [references/endpoints.md](references/endpoints.md). No skill in this pack calls them.
