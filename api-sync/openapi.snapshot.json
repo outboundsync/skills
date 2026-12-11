@@ -3283,7 +3283,8 @@
           "platform_webhooks.manage",
           "billing.read",
           "billing.manage",
-          "setup.write"
+          "setup.write",
+          "audit.read"
         ],
         "type": "string"
       },
@@ -4196,7 +4197,7 @@
     },
     "/api/v1/destinations/{id}/deliveries/{deliveryId}/replay": {
       "post": {
-        "description": "No request body. Requires the API key's `write` scope. Connection-scoped\nkeys can replay. The write check runs before the delivery is loaded, so\na read-only key receives 403 even for an unknown id.\n\nEnqueue only — the response does not wait for the outbound POST. There\nis no status gate: any accessible delivery that still has a `payloadId`\ncan be replayed (success or error).\n",
+        "description": "No request body. Requires the API key's `write` scope. Connection-scoped\nkeys can replay. The write check runs before the delivery is loaded, so\na read-only key receives 403 even for an unknown id.\n\nEnqueue only — the response does not wait for the outbound POST. There\nis no status gate: any accessible delivery that still has a `payloadId`\ncan be replayed (success or error). The destination's connection must\nhave destinations enabled on its plan, the same check live forwarding\nuses; otherwise the route returns 409.\n",
         "operationId": "replayDestinationDelivery",
         "parameters": [
           {
@@ -4232,6 +4233,16 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Destinations are not included on the destination's connection plan\n(`connections[].capabilities.destinations` is false). Message:\n`Destinations are not enabled for this connection`. Nothing is queued.\n"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"

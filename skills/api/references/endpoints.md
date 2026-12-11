@@ -62,7 +62,7 @@ A `404` `"Cannot GET …"` on a path you expected means **the route is not shipp
 | `GET /destinations/:id` | `get_destination` | R | One forwarding destination. |
 | `GET /destinations/:id/deliveries` | `list_destination_deliveries` | R | Forwarding attempts; `status?` (`success`\|`error`). |
 | `GET /destinations/:id/deliveries/metrics` | `get_destination_delivery_metrics` | R | `{ success, error, http2xx }`. Can return `504` (20s query limit). |
-| `POST /destinations/:id/deliveries/:deliveryId/replay` | `replay_destination_delivery` | W | Not this skill. Connection-scoped keys allowed. Returns `{ queued, destinationId, payloadId }`. |
+| `POST /destinations/:id/deliveries/:deliveryId/replay` | `replay_destination_delivery` | W | Not this skill. Connection-scoped keys allowed. Returns `{ queued, destinationId, payloadId }`. `409` when destinations are not on the connection's plan (`capabilities.destinations` is false); message `Destinations are not enabled for this connection`; nothing is queued. |
 | `GET /deliveries` | `list_deliveries` | R | Account-wide forwarding deliveries; `destinationId?`. |
 | `GET /destinations/reply-relays` | `list_reply_relays` | R | `{ replyRelays: [{ id, connectionId, description, ccEmail, delayMinutes, sourceIds[], … }] }`. |
 | `GET /blocklists` | `list_blocklists` | R | CRM→SEP blocklist sync configs; `connectionId?` (outside access → empty list, not 404). |
@@ -123,7 +123,7 @@ A connection-scoped key may call `GET /workspace` only. Every other `/workspace*
 
 `GET /workspace` returns `{ id, name, role, permissions[] }`. The key's creator must have `api_keys.manage`, and the workspace must have at least one API-enabled connection. `404` `WORKSPACE_NOT_FOUND` means the workspace was deleted. `403` with the standard error body means API access is missing; `403` `FORBIDDEN` means the role cannot read (`permission` names the missing permission when one is present).
 
-Roles: `OWNER` · `ADMIN` · `MEMBER` · `VIEWER`. `permissions[]` is this key's role, not a map of every role. Relay the array; do not guess another role's permissions. The permission values are `workspace.read`, `workspace.update`, `workspace.delete`, `members.invite`, `members.update_role`, `members.remove`, `domains.manage`, `ownership.transfer`, `connections.create`, `connections.manage`, `sources.write`, `sources.delete`, `blocklists.write`, `reply_relays.write`, `destinations.write`, `blocklists.delete`, `reply_relays.delete`, `destinations.delete`, `external_api_keys.read`, `external_api_keys.create`, `external_api_keys.manage`, `api_keys.manage`, `platform_webhooks.manage`, `billing.read`, `billing.manage`, `setup.write`.
+Roles: `OWNER` · `ADMIN` · `MEMBER` · `VIEWER`. `permissions[]` is this key's role, not a map of every role. Relay the array; do not guess another role's permissions. The permission values are `workspace.read`, `workspace.update`, `workspace.delete`, `members.invite`, `members.update_role`, `members.remove`, `domains.manage`, `ownership.transfer`, `connections.create`, `connections.manage`, `sources.write`, `sources.delete`, `blocklists.write`, `reply_relays.write`, `destinations.write`, `blocklists.delete`, `reply_relays.delete`, `destinations.delete`, `external_api_keys.read`, `external_api_keys.create`, `external_api_keys.manage`, `api_keys.manage`, `platform_webhooks.manage`, `billing.read`, `billing.manage`, `setup.write`, `audit.read`.
 
 Reads (this skill). Writes below are not this skill; each also needs the `write` scope.
 
