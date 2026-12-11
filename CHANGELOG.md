@@ -10,6 +10,8 @@ Curated, human-written notes for the OutboundSync Agent Skills pack. The pack us
 
 ## Unreleased
 
+## [2026.12.11.0] - 2026-12-11
+
 - **api** (1.7.1): `GET /workspace` `permissions[]` includes `audit.read`. `replay_destination_delivery` returns `409` when destinations are not on the connection's plan (this skill still does not call it).
 - **sync-monitoring** 1.4.4: the `config` remediation row covers Salesforce setup failures (validation rule, missing default record type, failed flow, API access turned off for the integration user), which now report their own `reason` instead of `unknown` (OS-2445).
 
