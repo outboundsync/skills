@@ -19,8 +19,8 @@ Trimmed copy of the pack's full map (the `api` skill's `references/endpoints.md`
 | `GET /me` | `get_me` | R | Validate the key; accessible connections; `apiKey.connectionScope` / `connectionId`. |
 | `GET /connections` | `list_connections` | R | Per-connection OAuth `status`, `organizationId`, plan `capabilities{sync, destinations, blocklists}`. |
 | `GET /account/status` | `get_account_status` | R | `ready`, `blockers[]`, `warnings[]`, per-connection components (enums below). |
-| `GET /sources` | `list_sources` | R | Paste URLs, platform, config flags, forwarding bindings, bound reply relay. One call — not paginated. |
-| `GET /destinations` | `list_destinations` | R | Forwarding catalog; `sourceIds: []` entries are unbound (CRM-card advisory only; not a gate). |
+| `GET /sources` | `list_sources` | R | Paste URLs, platform, config flags, forwarding bindings (`forwarding`, `includeSyncContext`), bound reply relay. One call — not paginated. |
+| `GET /destinations` | `list_destinations` | R | Forwarding catalog; per-source truth is `bindings[]`; `sourceIds: []` entries are unbound (CRM-card advisory only; not a gate). |
 
 Docs: https://outboundsync.com/docs/api/v1/ · Creating API keys: https://outboundsync.com/docs/api/authentication/creating-api-keys/
 

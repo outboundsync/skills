@@ -63,7 +63,7 @@ Smartlead     ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒  · m
 - ✓ Connected — HubSpot OAuth ready
 - · Capabilities: sync on · destinations on · blocklists on
 - · Integration config: instantly → company ✓ · task ✓ · owner ✓; smartlead → company ✓ · task ✗ · owner ✓
-- · Destinations (forwarding, not CRM writes): 1 endpoint — Clay → EMAIL_SENT, EMAIL_REPLY
+- · Destinations (forwarding, not CRM writes): 1 endpoint — Clay → EMAIL_SENT, EMAIL_REPLY · immediate · sync context off
 - · Blocklists: not_configured
 
 ### OutboundSync
