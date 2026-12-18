@@ -16,7 +16,7 @@ license: MIT
 compatibility: Requires OUTBOUNDSYNC_API_KEY in the environment and HTTPS access to app.outboundsync.com for live calls, or OutboundSync MCP connected at https://mcp.outboundsync.com/mcp with the same Bearer key.
 metadata:
   author: outboundsync
-  version: "1.7.1"
+  version: "1.8.0"
 ---
 
 # OutboundSync API v1
@@ -58,7 +58,7 @@ On `401` / `403` / `429`, relay the response message and the shortest fix. Never
 | Concept | API term | Path / field |
 | --- | --- | --- |
 | SEP inbound paste URL | **source** | `GET /sources` (`url`) |
-| Forward raw events to customer HTTPS | **destination** (forwarding) | catalog `GET /destinations`; bindings on `sources[].destinations[]` |
+| Forward raw events to customer HTTPS | **destination** (forwarding) | catalog `GET /destinations` (`bindings[]`); each `sources[].destinations[]` binding has `forwarding` (`immediate` or `delayed`) and `includeSyncContext` |
 | Reply-CC a sales rep | **destination** (reply relay) | `GET /destinations/reply-relays` (+ bound on sources) |
 | Prior-outreach lookup | **contacts/outreach** | `GET /contacts/outreach` |
 | CRM→SEP blocklist **sync configs** | **blocklists** | `GET /blocklists` — not the reserved `contacts/outreach` `blocklists.*` |

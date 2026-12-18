@@ -1480,6 +1480,13 @@
       "DestinationResource": {
         "additionalProperties": false,
         "properties": {
+          "bindings": {
+            "description": "Per-source bindings for this URL. Use this for includeSyncContext and forwarding; the top-level flags are any-binding aggregates.",
+            "items": {
+              "$ref": "#/components/schemas/DestinationSourceBinding"
+            },
+            "type": "array"
+          },
           "connectionId": {
             "type": "integer"
           },
@@ -1499,6 +1506,10 @@
           },
           "id": {
             "type": "integer"
+          },
+          "includeSyncContext": {
+            "description": "True if any binding has includeSyncContext (same any-binding aggregation as isDelayed).",
+            "type": "boolean"
           },
           "isDelayed": {
             "description": "True if any binding is delayed.",
@@ -1522,8 +1533,41 @@
           "connectionId",
           "eventTypes",
           "isDelayed",
+          "includeSyncContext",
           "sourceIds",
+          "bindings",
           "createdAt"
+        ],
+        "type": "object"
+      },
+      "DestinationSourceBinding": {
+        "additionalProperties": false,
+        "properties": {
+          "eventTypes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "forwarding": {
+            "$ref": "#/components/schemas/ForwardingTimingKind"
+          },
+          "includeSyncContext": {
+            "type": "boolean"
+          },
+          "isDelayed": {
+            "type": "boolean"
+          },
+          "sourceId": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sourceId",
+          "eventTypes",
+          "isDelayed",
+          "includeSyncContext",
+          "forwarding"
         ],
         "type": "object"
       },
@@ -1617,6 +1661,80 @@
           "data",
           "hasMore",
           "nextCursor"
+        ],
+        "type": "object"
+      },
+      "ForwardingCrmRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "object": {
+            "type": "string"
+          },
+          "url": {
+            "format": "uri",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object",
+          "id"
+        ],
+        "type": "object"
+      },
+      "ForwardingSyncInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "success",
+              "failed",
+              "skipped"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "type": "object"
+      },
+      "ForwardingTimingKind": {
+        "description": "Immediate or delayed forwarding. Same value as outboundsync.forwarding on a destination POST.",
+        "enum": [
+          "immediate",
+          "delayed"
+        ],
+        "type": "string"
+      },
+      "ForwardingTransform": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "enum": [
+              "payload_too_large"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "html_stripped"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "reason"
         ],
         "type": "object"
       },
@@ -1883,6 +2001,51 @@
           "id",
           "name",
           "role"
+        ],
+        "type": "object"
+      },
+      "OutboundSyncForwardingContext": {
+        "additionalProperties": false,
+        "description": "Additive `outboundsync` sibling on a destination POST when\n`includeSyncContext` is true. Sequencer fields stay at the root.\nImmediate context omits `sync` and sends `records: []`. Delayed\ncontext includes CRM record IDs after a successful sync.\n",
+        "properties": {
+          "connectionId": {
+            "type": "integer"
+          },
+          "crm": {
+            "type": "string"
+          },
+          "forwarding": {
+            "$ref": "#/components/schemas/ForwardingTimingKind"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/ForwardingCrmRecord"
+            },
+            "type": "array"
+          },
+          "sourceId": {
+            "type": "integer"
+          },
+          "sync": {
+            "$ref": "#/components/schemas/ForwardingSyncInfo"
+          },
+          "transforms": {
+            "items": {
+              "$ref": "#/components/schemas/ForwardingTransform"
+            },
+            "type": "array"
+          },
+          "version": {
+            "enum": [
+              1
+            ],
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "forwarding",
+          "records"
         ],
         "type": "object"
       },
@@ -2319,6 +2482,14 @@
             },
             "type": "array"
           },
+          "forwarding": {
+            "$ref": "#/components/schemas/ForwardingTimingKind",
+            "description": "Immediate or delayed forwarding — same value as outboundsync.forwarding on POSTs to this binding."
+          },
+          "includeSyncContext": {
+            "description": "Per-binding. When true, destination POSTs include an additive outboundsync sibling.",
+            "type": "boolean"
+          },
           "isDelayed": {
             "type": "boolean"
           },
@@ -2331,7 +2502,9 @@
           "url",
           "description",
           "eventTypes",
-          "isDelayed"
+          "isDelayed",
+          "forwarding",
+          "includeSyncContext"
         ],
         "type": "object"
       },
@@ -3988,7 +4161,7 @@
     },
     "/api/v1/destinations": {
       "get": {
-        "description": "Forwarding destination catalog for accessible connections — customer\nURLs OutboundSync forwards received events to. Distinct from reply\nrelays. Bindings also appear nested on `GET /api/v1/sources`.\n\nNot cursor-paginated. Rows are ordered by id ascending. When the key\nhas no accessible connections, the response is `{ \"destinations\": [] }`.\n",
+        "description": "Forwarding destination catalog for accessible connections — customer\nURLs OutboundSync forwards received events to. Distinct from reply\nrelays. Bindings also appear nested on `GET /api/v1/sources`.\n\nPer-source truth is `bindings[]` (`sourceId`, `eventTypes`,\n`isDelayed`, `includeSyncContext`, `forwarding`). Top-level\n`isDelayed` / `includeSyncContext` are any-binding aggregates.\n`forwarding` is `immediate` or `delayed` — the same value stamped\non `outboundsync.forwarding` when context is enabled.\n\nNot cursor-paginated. Rows are ordered by id ascending. When the key\nhas no accessible connections, the response is `{ \"destinations\": [] }`.\n",
         "operationId": "listDestinations",
         "responses": {
           "200": {

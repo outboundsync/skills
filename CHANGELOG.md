@@ -10,6 +10,9 @@ Curated, human-written notes for the OutboundSync Agent Skills pack. The pack us
 
 ## Unreleased
 
+- **api** (1.8.0): forwarding destinations expose per-source `bindings[]` and aggregate `includeSyncContext`. Each source binding adds `forwarding` (`immediate` or `delayed`) and `includeSyncContext`. When that flag is true, the destination POST includes an additive `outboundsync` sibling (not a REST response).
+- **preflight** (1.5.0): the destinations advisory lists each binding's `forwarding` and whether sync context is on.
+
 ## [2026.12.11.0] - 2026-12-11
 
 - **api** (1.7.1): `GET /workspace` `permissions[]` includes `audit.read`. `replay_destination_delivery` returns `409` when destinations are not on the connection's plan (this skill still does not call it).
