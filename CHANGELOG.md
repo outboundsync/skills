@@ -10,6 +10,8 @@ Curated, human-written notes for the OutboundSync Agent Skills pack. The pack us
 
 ## Unreleased
 
+## [2026.12.23.0] - 2026-12-23
+
 - **sync-monitoring** 1.4.5: Attio, Close, HighLevel and Pipedrive now retry CRM 5xx, timeouts and network errors as well as 429. New `retries_exhausted` remediation for events whose automatic retries ran out, which now count toward `sync.failed`. A recovered retry always updates the original sync.
 
 ## [2026.12.11.0] - 2026-12-11
