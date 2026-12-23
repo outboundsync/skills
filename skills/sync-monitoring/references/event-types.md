@@ -37,10 +37,12 @@ OutboundSync re-queues a failed CRM sync on its own only in these cases. Everyth
 
 | CRM | Re-queued automatically | Budget |
 | --- | --- | --- |
-| HubSpot | 429, CRM 5xx, network errors, a contact create that races another event for the same email ("already has that value"; the retry updates the existing contact) | up to 7 retries, 1–6 min apart |
+| HubSpot | 429, CRM 5xx, network errors | up to 7 retries, 1–6 min apart |
 | Salesforce | Record lock (`UNABLE_TO_LOCK_ROW`) | up to 5 retries, 5–15 s apart |
 | Salesforce | Expired session (`INVALID_SESSION_ID`), with a fresh token | 1 retry, 5–15 s later; if it fails again the sync is `reconnect`, counts toward `sync.failed`, and pauses the connection |
-| Attio, Close, HighLevel, Pipedrive | 429, CRM 5xx, timeouts, network errors. Not a timeout or 5xx on the final note or email: the CRM may have saved it, so a retry could duplicate it | up to 7 retries, 1–6 min apart; after a 429, seconds apart (CRM `Retry-After`, max 60 s) |
+| Attio, Close, HighLevel, Pipedrive | 429, CRM 5xx, timeouts, network errors. Not a timeout or 5xx on the final note or email: the CRM may have saved it, so a retry could duplicate it | up to 7 retries over about two hours: the first 1–6 min later, then 2, 4, 8, 16, 30 and 60 min apart; after a 429, seconds apart (CRM `Retry-After`, max 60 s) |
+
+When HubSpot refuses a new contact because another contact already has that email ("already has that value"), the same sync updates the existing contact, with no retry needed.
 
 A sync whose retries run out stays `error`. When a retry succeeds, the original sync changes to `success`. Manual `retry_sync` covers HubSpot and Salesforce only, one sync at a time, with no daily limit. `retry_source_syncs` (`POST /sources/:sourceId/syncs/retry`, `write`, via the `api` skill's caution list) enqueues that source's recorded errors from the last 30 days (warnings skipped) and allows one bulk retry per source per 24 hours. Support can batch-requeue HubSpot and Salesforce syncs.
 
