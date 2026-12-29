@@ -45,21 +45,21 @@ A `404` `"Cannot GET …"` on a path you expected means **the route is not shipp
 | `GET /me` | `get_me` | R | Identity, `apiKey{name, scopes[], connectionScope: account\|connection, connectionId}`, `connections[]`, `workspace` (`{ id, name, role }` or null; `links.workspace` only when it is not null), `links`. Call first. No capability flags; `permissions[]` are on `GET /workspace`. |
 | `GET /account/status` | `get_account_status` | R | Readiness; see enums below. |
 | `GET /setup` | `get_setup_status` | R | Wizard snapshot per connection and source: `test.status`, `sepInbound.lastReceivedAt` (first live SEP event; refreshed at most hourly, not a heartbeat), `steps[]`. `syncEntitled` is plan entitlement (`canSync`) only, not pause state — whether a connection can live-sync now is `/account/status`. |
-| `GET /account/metrics` | `get_account_metrics` | R | `{ from, to, requests{count}, syncs{success, warning, error}, destinationDeliveries{success, error, http2xx} }`; optional `connectionId`, `sourceId` (filters requests + syncs only). Heaviest read; can return `504` (20s query limit). |
+| `GET /account/metrics` | `get_account_metrics` | R | `{ from, to, requests{count}, syncs{success, warning, error, held}, destinationDeliveries{success, error, http2xx} }`; optional `connectionId`, `sourceId` (filters requests + syncs only). Heaviest read; can return `504` (20s query limit). |
 | `GET /connections` | `list_connections` | R | OAuth `status`, `organizationDomain`, `organizationId`, `capabilities{sync, destinations, blocklists}`. |
-| `GET /sources` | `list_sources` | R | `{ sources: [{ id, url, platform, connectionId, crm, config, destinations[], replyRelay, createdAt }] }`. Not paginated. |
+| `GET /sources` | `list_sources` | R | `{ sources: [{ id, url, platform, connectionId, crm, syncEnabled, config, destinations[], replyRelay, createdAt }] }`. `syncEnabled` false: inbound events are logged, not synced; they are `held`, or `error` if the connection is unpaid or paused. Each destination binding has `url`, `description`, `eventTypes`, `isDelayed`, `forwarding` (`immediate`\|`delayed`), `includeSyncContext`. Not paginated. |
 | `GET /contacts/outreach` | `get_contact_outreach` | R | See [contacts-outreach.md](contacts-outreach.md). |
 | `GET /requests` | `list_requests` | R | Inbound receipts; `sourceId?`. |
 | `GET /requests/metrics` | `get_requests_metrics` | R | `{ count }`; `sourceId?`. Can return `504` (20s query limit). |
 | `GET /sources/:sourceId/requests` | `list_source_requests` | R | `/requests` for one source. |
-| `GET /syncs` | `list_syncs` | R | CRM sync attempts; `status?` (`success`\|`warning`\|`error`), `sourceId?`, `connectionId?`. Each row has `notes[]` (`{ code, message }`, `[]` when none; informational, never changes `status`), e.g. `FREE_EMAIL_DOMAIN_COMPANY_SKIPPED`, `FREE_EMAIL_DOMAIN_MATCHED_BY_NAME`, `FREE_EMAIL_DOMAIN_MATCHED_BY_WEBSITE`. |
-| `GET /syncs/metrics` | `get_syncs_metrics` | R | `{ success, warning, error }`; `sourceId?`, `connectionId?`. Exact counts classified like `list_syncs` `status`, so the three sum to the syncs listed for the same filters; a sync with no recorded result is `error`. An inaccessible `connectionId` returns zeros, not 404. |
+| `GET /syncs` | `list_syncs` | R | CRM sync attempts; `status?` (`success`\|`warning`\|`error`\|`held`), `sourceId?`, `connectionId?`. `error` does not include `held`. Each row has `notes[]` (`{ code, message }`, `[]` when none; informational, never changes `status`), e.g. `FREE_EMAIL_DOMAIN_COMPANY_SKIPPED`, `FREE_EMAIL_DOMAIN_MATCHED_BY_NAME`, `FREE_EMAIL_DOMAIN_MATCHED_BY_WEBSITE`. A `held` row's `error` is `{ code: "SOURCE_SYNC_OFF", message: "Sync is turned off for this source" }`. |
+| `GET /syncs/metrics` | `get_syncs_metrics` | R | `{ success, warning, error, held }`; `sourceId?`, `connectionId?`. Exact counts classified like `list_syncs` `status`, so the four sum to the syncs listed for the same filters; a sync with no recorded result is `error`. `held` is not a failure. An inaccessible `connectionId` returns zeros, not 404. |
 | `GET /syncs/:id` | `get_sync` | R | One sync (no date range). |
 | `GET /sources/:sourceId/syncs` | `list_source_syncs` | R | `/syncs` for one source. |
-| `POST /syncs/:id/retry` | `retry_sync` | W | Not this skill. Error-status HubSpot/Salesforce syncs only; connection-scoped keys allowed. Returns `{ queued, syncId }`. |
-| `POST /sources/:sourceId/syncs/retry` | `retry_source_syncs` | W | Not this skill. Enqueues recorded HubSpot/Salesforce errors from the last 30 days (warnings and syncs with no result row skipped — use `retry_sync` for those). One per source per 24h. `201 { queued, sourceId, retryAvailableAt, retryAfterSeconds }`; `queued: true` includes an empty batch. A `409` inside that window returns `retryAvailableAt` and `retryAfterSeconds`. A non-HubSpot/Salesforce source or a paused or unentitled connection/source is a plain `409` and does not start the window. Shares the window with the dashboard's **Retry failed**. |
-| `GET /destinations` | `list_destinations` | R | Forwarding catalog. Entries with `sourceIds: []` are **unbound** — they forward nothing. |
-| `GET /destinations/:id` | `get_destination` | R | One forwarding destination. |
+| `POST /syncs/:id/retry` | `retry_sync` | W | Not this skill. HubSpot/Salesforce syncs whose status is `error` or `held`; a `held` sync can be retried once CRM sync is back on for its source. Connection-scoped keys allowed. Returns `{ queued, syncId }`. |
+| `POST /sources/:sourceId/syncs/retry` | `retry_source_syncs` | W | Not this skill. Enqueues recorded HubSpot/Salesforce errors and held syncs from the last 30 days (warnings and syncs with no result row skipped — use `retry_sync` for those). One per source per 24h. `201 { queued, sourceId, retryAvailableAt, retryAfterSeconds }`; `queued: true` includes an empty batch. A `409` inside that window returns `retryAvailableAt` and `retryAfterSeconds`. A non-HubSpot/Salesforce source, a paused connection, or a source whose CRM sync is turned off is a plain `409` and does not start the window. Shares the window with the dashboard's **Retry failed**. |
+| `GET /destinations` | `list_destinations` | R | Forwarding catalog. Entries with `sourceIds: []` are **unbound** — they forward nothing. Per-source truth is `bindings[]` (`sourceId`, `eventTypes`, `isDelayed`, `includeSyncContext`, `forwarding`). Top-level `isDelayed` / `includeSyncContext` are true if any binding has them. |
+| `GET /destinations/:id` | `get_destination` | R | One forwarding destination, including `bindings[]`. |
 | `GET /destinations/:id/deliveries` | `list_destination_deliveries` | R | Forwarding attempts; `status?` (`success`\|`error`). |
 | `GET /destinations/:id/deliveries/metrics` | `get_destination_delivery_metrics` | R | `{ success, error, http2xx }`. Can return `504` (20s query limit). |
 | `POST /destinations/:id/deliveries/:deliveryId/replay` | `replay_destination_delivery` | W | Not this skill. Connection-scoped keys allowed. Returns `{ queued, destinationId, payloadId }`. `409` when destinations are not on the connection's plan (`capabilities.destinations` is false); message `Destinations are not enabled for this connection`; nothing is queued. |
@@ -108,6 +108,18 @@ Not shipped — do not call or invent: `GET`/`DELETE /blocklists/:id/entries`, `
 | `blocklists.status` | `ready` · `not_configured` · `disabled` · `error` (+ `enabledCount`, `lastError`, `lastFetchedAt`) |
 
 `disabled` = the plan does not include the feature → say "disabled on plan", never suggest fixing it. `not_configured` = on the plan, nothing set up → advisory. Every blocker and warning carries `message`, `remediation`, and `docUrl` — relay them rather than inventing steps. `checkedAt` says how fresh the answer is.
+
+## Sync statuses
+
+`list_syncs` `status` is `success` · `warning` · `error` · `held`. More values may be added; treat an unknown one as neither success nor failure.
+
+`held` means the source had CRM sync turned off (`syncEnabled: false`) when the event arrived, so nothing was sent to the CRM. It is not a failure. Turning sync back on does not send held events; HubSpot and Salesforce held syncs can be retried. Events blocked by billing or a paused connection are `error` (`sync_circuit_open` while paused), as are events held before this status existed. Filter held rows with `status=held`; `status=error` does not include them.
+
+## Destinations and forwarding context
+
+`GET /destinations` and `GET /destinations/:id` return `includeSyncContext` and `bindings[]`. `GET /sources` `destinations[]` is the per-binding view, including `forwarding` (`immediate` or `delayed`) and `includeSyncContext`.
+
+When `includeSyncContext` is true on a binding, destination POSTs include an additive `outboundsync` sibling; sequencer fields stay at the root. Immediate context omits `sync` and sends `records: []`. Delayed context includes CRM record IDs after a successful sync. `outboundsync.forwarding` matches the binding's `forwarding`. `records[]` items have `object` and `id`, and may have `url` and `created`. `sync` is `{ id, status }` with `status` `success` · `failed` · `skipped`. `transforms[]` may record `type: html_stripped` with `reason: payload_too_large`. `version` is `1`.
 
 ## Blocklists
 

@@ -10,6 +10,10 @@ Curated, human-written notes for the OutboundSync Agent Skills pack. The pack us
 
 ## Unreleased
 
+- **api** (1.8.0): sync `status` includes `held` (source CRM sync off; not a failure). Metrics add `held`. `retry_sync` and `retry_source_syncs` cover held HubSpot/Salesforce syncs. Destinations expose `bindings[]`, `includeSyncContext`, and `forwarding`; destination POSTs can carry an additive `outboundsync` sibling.
+- **preflight** (1.5.0): `GET /sources` now names `syncEnabled` and destination `forwarding` / `includeSyncContext`. A source with CRM sync off is an advisory `CRM sync off` on the Integration config line, not a launch gate.
+- **sync-monitoring** (1.5.0): CRM sync metrics include `held`, which does not fail the CRM syncs row. Held HubSpot/Salesforce syncs can be retried once source sync is back on.
+
 ## [2026.12.23.0] - 2026-12-23
 
 - **sync-monitoring** 1.4.5: Attio, Close, HighLevel and Pipedrive now retry CRM 5xx, timeouts and network errors as well as 429. New `retries_exhausted` remediation for events whose automatic retries ran out, which now count toward `sync.failed`. A recovered retry always updates the original sync.

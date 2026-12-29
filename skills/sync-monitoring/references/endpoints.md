@@ -12,7 +12,7 @@ Trimmed copy of the pack's full map (the `api` skill's `references/endpoints.md`
 | REST | MCP tool | Access | Owner / notes |
 | --- | --- | --- | --- |
 | `GET /me` | `get_me` | R | Identity, `apiKey{name, scopes[], connectionScope: account\|connection, connectionId}`, `connections[]`, `links`. Call first. No capability flags. |
-| `GET /syncs/metrics` | `get_syncs_metrics` | R | `{ success, warning, error }`; `sourceId?`, `connectionId?`. Exact counts classified like `list_syncs` `status`, so the three sum to the syncs listed for the same filters; a sync with no recorded result is `error`. An inaccessible `connectionId` returns zeros, not 404. |
+| `GET /syncs/metrics` | `get_syncs_metrics` | R | `{ success, warning, error, held }`; `sourceId?`, `connectionId?`. Exact counts classified like `list_syncs` `status`, so the four sum to the syncs listed for the same filters; a sync with no recorded result is `error`. `held` is not a failure. An inaccessible `connectionId` returns zeros, not 404. |
 | `GET /webhooks` | `list_webhooks` | R · A | Sync Monitoring endpoints → `sync-monitoring`. |
 | `GET /webhooks/:id` | `get_webhook` | R · A | → `sync-monitoring`. |
 | `POST /webhooks` | `create_webhook` | W · A | → `sync-monitoring`. Returns `secret` once. |

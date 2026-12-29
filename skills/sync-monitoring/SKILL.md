@@ -13,7 +13,7 @@ license: MIT
 compatibility: Requires OUTBOUNDSYNC_API_KEY (account-scoped for /webhooks*; write scope for mutations) and HTTPS access to app.outboundsync.com, or OutboundSync MCP connected at https://mcp.outboundsync.com/mcp with the same Bearer key. The account needs platform webhooks enabled.
 metadata:
   author: outboundsync
-  version: "1.4.5"
+  version: "1.5.0"
 ---
 
 # Sync Monitoring (OutboundSync Webhooks + events)
@@ -53,7 +53,7 @@ Run in order; one failed call makes only its own row UNVERIFIED.
    - **covers alerts** — `enabledEvents` empty (all subscribable) or includes `sync.failed`
 3. **Deliveries** — for each healthy endpoint, `list_webhook_deliveries` (`limit` 25, newest first) → sample of recent attempts. OK = `SUCCEEDED` or `PENDING`; failed = `FAILED` or `DEAD`.
 4. **Events** — `list_events` (`limit` 25) → sample of recent events. An event **counts** only if some non-paused endpoint subscribes to its type and it is older than 15 minutes (newer ones may still be `PENDING`). `delivered` = at least one delivery `SUCCEEDED`. For an undelivered backlog, page `list_events` with `delivered=false` on `hasMore` / `nextCursor`. Optional `get_event` for one event's delivery attempts.
-5. **CRM syncs** — `get_syncs_metrics` over the last 7 days (full ISO-8601 `from`/`to`). This is what `sync.failed` alerts on: it fires on the **first** connection-breaking error (CRM auth, billing, app not installed), which also pauses that source × connection until the CRM is reconnected, and after **3 consecutive** failures for anything else. Rate limits (429) and CRM 5xx / network errors count only once the event is dropped; most are retried automatically first (see [references/event-types.md](references/event-types.md#automatic-retries)). `error` includes syncs that never recorded a result and syncs skipped while paused (`sync_circuit_open`). On a `504` (20s query limit), narrow `from`/`to` or pass `connectionId`. Works with any key.
+5. **CRM syncs** — `get_syncs_metrics` over the last 7 days (full ISO-8601 `from`/`to`). This is what `sync.failed` alerts on: it fires on the **first** connection-breaking error (CRM auth, billing, app not installed), which also pauses that source × connection until the CRM is reconnected, and after **3 consecutive** failures for anything else. Rate limits (429) and CRM 5xx / network errors count only once the event is dropped; most are retried automatically first (see [references/event-types.md](references/event-types.md#automatic-retries)). `error` includes syncs that never recorded a result and syncs skipped while paused (`sync_circuit_open`). `held` is a source with CRM sync turned off; it is not a failure and does not fail this row. On a `504` (20s query limit), narrow `from`/`to` or pass `connectionId`. Works with any key.
 
 Caps: max **20** webhooks per account. An endpoint auto-disables after **20** consecutive terminal delivery failures (`autoDisabledAt` set); re-enable with `update_webhook` `isActive: true` after fixing the receiver.
 
@@ -65,7 +65,7 @@ Caps: max **20** webhooks per account. An endpoint auto-disables after **20** co
 | Endpoints | every non-paused endpoint is healthy, and ≥1 healthy endpoint covers `sync.failed` | healthy / non-paused. If no healthy endpoint covers `sync.failed` — including zero endpoints or all paused — the row is 0/1 (20 `░`) with `✗ none healthy cover sync.failed` |
 | Deliveries | no `FAILED` or `DEAD` in the sample | OK / sampled |
 | Events | every counted event delivered | delivered / counted; none counted → `▒` `· no events to check` |
-| CRM syncs | no `error` syncs in 7 days (`warning` = benign skip, counts as OK) | (success + warning) / total; zero syncs → `▒` `· no CRM syncs in 7 days` (nothing to verify — say so if traffic was expected) |
+| CRM syncs | no `error` syncs in 7 days (`warning` = benign skip, counts as OK; `held` is not a failure) | (success + warning) / (success + warning + error); zero CRM write attempts and `held` 0 → `▒` `· no CRM syncs in 7 days` (nothing to verify — say so if traffic was expected). Held-only windows pass with the held count on the card |
 
 When Access fails on `canUseWebhooks`, Endpoints, Deliveries, and Events are all unreadable. A row whose call failed, or that the key cannot read, is **UNVERIFIED** (20 `▒`) and is excluded from Overall's fraction. With no healthy endpoint, Deliveries and Events are UNVERIFIED — "nothing is listening" is the Endpoints finding. Paused endpoints show on the Endpoints card as `·` and never fail the gate.
 
@@ -147,7 +147,7 @@ CRM syncs   <bar>  <mark> <ok>/<total> ok · 7 days
 ### CRM syncs
 `<from> → <to>`
 
-- <✓ No sync errors | ✗ <n> errors — sync.failed fires on the first auth/billing error, else after 3 in a row per source × connection> · <warning> benign skips
+- <✓ No sync errors | ✗ <n> errors — sync.failed fires on the first auth/billing error, else after 3 in a row per source × connection> · <warning> benign skips · <held> held
 
 ### Proposed change
 `write-on-confirm — reply "yes" to run exactly this`

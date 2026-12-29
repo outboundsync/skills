@@ -16,7 +16,7 @@ license: MIT
 compatibility: Requires OUTBOUNDSYNC_API_KEY in the environment and HTTPS access to app.outboundsync.com for live calls, or OutboundSync MCP connected at https://mcp.outboundsync.com/mcp with the same Bearer key.
 metadata:
   author: outboundsync
-  version: "1.7.1"
+  version: "1.8.0"
 ---
 
 # OutboundSync API v1
@@ -133,8 +133,8 @@ If the ask spans launch readiness and Sync Monitoring, say which skill runs firs
 
 List these under `### Plan` Caution only when relevant; never perform them:
 
-- `retry_sync` (`POST /syncs/:id/retry`) and `replay_destination_delivery` (`POST /destinations/:id/deliveries/:deliveryId/replay`). Replay returns `409` when destinations are not on the connection's plan (`capabilities.destinations` is false); the message is `Destinations are not enabled for this connection` and nothing is queued.
-- `retry_source_syncs` (`POST /sources/:sourceId/syncs/retry`). HubSpot/Salesforce only. Enqueues recorded errors from the last 30 days (warnings skipped; a sync with no result stays on `retry_sync`). One bulk retry per source per 24 hours. A `409` inside that window returns `retryAvailableAt` and `retryAfterSeconds`. A non-HubSpot/Salesforce source, or a connection or source that is paused or not entitled to sync, is a plain `409` (`message` only) and does not start the window. The dashboard's **Retry failed** button on a source shares the same 24-hour window. `queued: true` means the batch was accepted, including when nothing was eligible. Retry one recorded error with `retry_sync` and read it back to success before the bulk call: the bulk call spends the 24-hour window even when the underlying issue is still broken. `POST /syncs/:id/retry` has no daily limit and stays available during that window.
+- `retry_sync` (`POST /syncs/:id/retry`) and `replay_destination_delivery` (`POST /destinations/:id/deliveries/:deliveryId/replay`). `retry_sync` covers HubSpot/Salesforce syncs whose status is `error` or `held`; a `held` sync can be retried once CRM sync is back on for its source. Replay returns `409` when destinations are not on the connection's plan (`capabilities.destinations` is false); the message is `Destinations are not enabled for this connection` and nothing is queued.
+- `retry_source_syncs` (`POST /sources/:sourceId/syncs/retry`). HubSpot/Salesforce only. Enqueues recorded errors and held syncs from the last 30 days (warnings skipped; a sync with no result stays on `retry_sync`). One bulk retry per source per 24 hours. A `409` inside that window returns `retryAvailableAt` and `retryAfterSeconds`. A non-HubSpot/Salesforce source, a paused connection, or a source whose CRM sync is turned off (`Sync is turned off for this source`) is a plain `409` (`message` only) and does not start the window. The dashboard's **Retry failed** button on a source shares the same 24-hour window. `queued: true` means the batch was accepted, including when nothing was eligible. Retry one recorded error with `retry_sync` and read it back to success before the bulk call: the bulk call spends the 24-hour window even when the underlying issue is still broken. `POST /syncs/:id/retry` has no daily limit and stays available during that window.
 - `pause_blocklist` / `resync_blocklist` (`POST /blocklists/:id/pause|resync`). SEP push is additive — neither clears the sequencer. Scheduled-reload recipe: (1) `list_blocklists` → pick `id`; (2) optionally clear the list **in the sequencer**; (3) `resync_blocklist` (needs `write`); (4) on `409`, back off; (5) poll `list_blocklists` until `status` leaves `FETCHING`/`SYNCING`, or read `lastError`.
 - Workspace mutations: `update_workspace`, `create_workspace_domain`, `update_workspace_domain`, `remove_workspace_domain`, `create_workspace_invitation`, `revoke_workspace_invitation`, `update_workspace_member`, `remove_workspace_member`. Each needs `write` and the role permission named in [references/endpoints.md](references/endpoints.md). No skill in this pack calls them.
 - Webhook mutations → `sync-monitoring`.
@@ -153,7 +153,7 @@ GitHub-flavored markdown only. Render only this shape; no prose outside it. It u
 - Blocklists: `✓` `SYNCED` and enabled · `·` `CREATED` / `FETCHING` / `SYNCING` / `SYNCING_NEW_CONTACTS` (in progress) · `·` paused (`isEnabled: false`) · `✗` `lastError` present.
 - Workspace: `·` lines only. A legacy key (`workspace` null / `409` `WORKSPACE_REQUIRED`) and a connection-scoped `403` `FORBIDDEN` are that answer, not `UNVERIFIED` and not an empty member list. `401`, non-JSON, and `5xx` stay `UNVERIFIED`.
 - Prior outreach, first line: `✗ Do not contact` when `doNotContact.value` is true; else `✓ Keep` or `✗ Skip` against the **user's** cadence; else `· No cadence given — not deciding`.
-- Metrics meter: the bar is the **OK share**, not a score — syncs count `success` + `warning` (warnings are benign skips, as in `sync-monitoring`; a sync that never recorded a result counts as `error`), deliveries count `success`; 20 cells. A family with zero attempts shows no bar.
+- Metrics meter: the bar is the **OK share**, not a score — syncs count `success` + `warning` (warnings are benign skips, as in `sync-monitoring`; a sync that never recorded a result counts as `error`; `held` is not a failure and is left out of the share), deliveries count `success`; 20 cells. A family with zero CRM write attempts (`success` + `warning` + `error`) shows no bar; still report `held` when it is present.
 
 ### Shape
 
@@ -204,7 +204,7 @@ GitHub-flavored markdown only. Render only this shape; no prose outside it. It u
 
 ```text
 Requests    <count> received
-Syncs       <bar>  <pct>% ok · <warning> benign skips · <error> error
+Syncs       <bar>  <pct>% ok · <warning> benign skips · <error> error · <held> held
 Deliveries  <bar>  <pct>% ok · <error> error
 ```
 

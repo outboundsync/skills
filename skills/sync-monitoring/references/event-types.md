@@ -44,11 +44,13 @@ OutboundSync re-queues a failed CRM sync on its own only in these cases. Everyth
 
 When HubSpot refuses a new contact because another contact already has that email ("already has that value"), the same sync updates the existing contact, with no retry needed.
 
-A sync whose retries run out stays `error`. When a retry succeeds, the original sync changes to `success`. Manual `retry_sync` covers HubSpot and Salesforce only, one sync at a time, with no daily limit. `retry_source_syncs` (`POST /sources/:sourceId/syncs/retry`, `write`, via the `api` skill's caution list) enqueues that source's recorded errors from the last 30 days (warnings skipped) and allows one bulk retry per source per 24 hours. Support can batch-requeue HubSpot and Salesforce syncs.
+A sync whose retries run out stays `error`. When a retry succeeds, the original sync changes to `success`. Manual `retry_sync` covers HubSpot and Salesforce only, one sync at a time, with no daily limit, for status `error` or `held`. `retry_source_syncs` (`POST /sources/:sourceId/syncs/retry`, `write`, via the `api` skill's caution list) enqueues that source's recorded errors and held syncs from the last 30 days (warnings skipped) and allows one bulk retry per source per 24 hours. Support can batch-requeue HubSpot and Salesforce syncs.
 
 ## Paused syncs
 
 A `reconnect` or `billing` failure pauses CRM sync for that source × connection. Events that arrive while paused are not sent to the CRM: they appear as `error` syncs with message `sync_circuit_open`. Reconnecting the CRM (also after fixing a billing limit) resumes syncing for every source on that connection. Paused events are **not** replayed automatically — after the reconnect, propose `retry_sync` per sync or one `retry_source_syncs` for the source (HubSpot/Salesforce, `write` scope; via the `api` skill's caution list) or point the user to OutboundSync support for a batch requeue.
+
+A source with CRM sync turned off (`syncEnabled: false`) records inbound events as `held`, not `error`. Held is not a failure. Turning sync back on does not send held events; HubSpot and Salesforce held syncs can be retried with `retry_sync` or `retry_source_syncs` once sync is back on.
 
 ## Test-only (not subscribable)
 
