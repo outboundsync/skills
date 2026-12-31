@@ -153,7 +153,7 @@ GitHub-flavored markdown only. Render only this shape; no prose outside it. It u
 - Blocklists: `✓` `SYNCED` and enabled · `·` `CREATED` / `FETCHING` / `SYNCING` / `SYNCING_NEW_CONTACTS` (in progress) · `·` paused (`isEnabled: false`) · `✗` `lastError` present.
 - Workspace: `·` lines only. A legacy key (`workspace` null / `409` `WORKSPACE_REQUIRED`) and a connection-scoped `403` `FORBIDDEN` are that answer, not `UNVERIFIED` and not an empty member list. `401`, non-JSON, and `5xx` stay `UNVERIFIED`.
 - Prior outreach, first line: `✗ Do not contact` when `doNotContact.value` is true; else `✓ Keep` or `✗ Skip` against the **user's** cadence; else `· No cadence given — not deciding`.
-- Metrics meter: the bar is the **OK share**, not a score — syncs count `success` + `warning` (warnings are benign skips, as in `sync-monitoring`; a sync that never recorded a result counts as `error`; `held` is not a failure and is left out of the share), deliveries count `success`; 20 cells. A family with zero CRM write attempts (`success` + `warning` + `error`) shows no bar; still report `held` when it is present.
+- Metrics meter: the bar is the **OK share**, not a score — syncs count `success` + `warning` (warnings are benign skips, as in `sync-monitoring`; a sync that never recorded a result counts as `error`; `held` is not a failure and is left out of the share), deliveries count `success`; 20 cells. A family with zero attempts shows no bar: for syncs that means `success` + `warning` + `error` is 0 (still report `held` when it is present), for deliveries no deliveries in the window.
 
 ### Shape
 

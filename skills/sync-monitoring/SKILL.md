@@ -65,7 +65,7 @@ Caps: max **20** webhooks per account. An endpoint auto-disables after **20** co
 | Endpoints | every non-paused endpoint is healthy, and ≥1 healthy endpoint covers `sync.failed` | healthy / non-paused. If no healthy endpoint covers `sync.failed` — including zero endpoints or all paused — the row is 0/1 (20 `░`) with `✗ none healthy cover sync.failed` |
 | Deliveries | no `FAILED` or `DEAD` in the sample | OK / sampled |
 | Events | every counted event delivered | delivered / counted; none counted → `▒` `· no events to check` |
-| CRM syncs | no `error` syncs in 7 days (`warning` = benign skip, counts as OK; `held` is not a failure) | (success + warning) / (success + warning + error); zero CRM write attempts and `held` 0 → `▒` `· no CRM syncs in 7 days` (nothing to verify — say so if traffic was expected). Held-only windows pass with the held count on the card |
+| CRM syncs | no `error` syncs in 7 days (`warning` = benign skip, counts as OK; `held` is not a failure) | (success + warning) / (success + warning + error); zero CRM write attempts and `held` 0 → `▒` `· no CRM syncs in 7 days` (nothing to verify — say so if traffic was expected). A held-only window (zero CRM write attempts, `held` above 0) also fills `▒`, with `· no CRM writes in 7 days · <held> held`, and is scored like zero syncs, not as a failure |
 
 When Access fails on `canUseWebhooks`, Endpoints, Deliveries, and Events are all unreadable. A row whose call failed, or that the key cannot read, is **UNVERIFIED** (20 `▒`) and is excluded from Overall's fraction. With no healthy endpoint, Deliveries and Events are UNVERIFIED — "nothing is listening" is the Endpoints finding. Paused endpoints show on the Endpoints card as `·` and never fail the gate.
 
