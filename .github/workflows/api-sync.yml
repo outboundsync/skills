@@ -10,14 +10,21 @@ name: API sync
 #             and compare it with api-sync/openapi.snapshot.json. If it changed
 #             (or there is no snapshot yet: bootstrap), a Cursor CLI agent
 #             (Grok) updates the skills to match (.github/prompts/api-sync.md;
-#             skipped with a notice when CURSOR_API_KEY is unset), the job
+#             skipped with a notice when CURSOR_API_KEY is unset). Uploads the
+#             agent's edits as a patch, with the spec and its messages.
+#   check   — read-only token, no secrets, a fresh machine. Applies those edits,
 #             writes the new snapshot, runs `npm run validate` and `npm test`,
 #             and uploads a patch of the allowed paths plus the PR body.
 #   open-pr — write token, fresh checkout of main, no npm and no repo scripts.
 #             Applies the patch, checks it touches only the allowed paths, and
 #             opens or updates the PR on branch chore/api-sync.
-# Agent-written files are only ever executed in `propose`, which holds no
-# write token. A human reviews and merges the PR; nothing here pushes to main.
+#
+# The propose job holds the Cursor key, so the agent gets no shell and nothing it
+# writes ever runs there: it reads prepared files and edits the skills, and the
+# next steps revert anything else and stop the run if the key shows up in its
+# output. The Cursor CLI can leave the key on disk or in a background process, so
+# the checks run in the check job, on another machine (OS-2550).
+# A human reviews and merges the PR; nothing here pushes to main.
 #
 # The coverage check is the validator rule `endpoint-map-openapi`, which runs in
 # "Validate skill integrity" on every PR, so a hand edit that drifts from the
@@ -49,7 +56,15 @@ env:
   SPEC_URL: https://app.outboundsync.com/api/v1/openapi.json
   SNAPSHOT: api-sync/openapi.snapshot.json
   SYNC_BRANCH: chore/api-sync
-  # Paths a sync PR may touch: the agent's (skills/, CHANGELOG.md) plus the snapshot.
+  # Written for the agent to read, and deleted after it runs.
+  LIVE_COPY: api-sync/openapi.live.json
+  SPEC_DIFF: api-sync/openapi.diff
+  REPORT: api-sync/validate.txt
+  # Cursor CLI build the agent step runs, and the SHA-256 of its linux/x64 package.
+  CURSOR_CLI_VERSION: 2026.12.29-c9d2c23
+  CURSOR_CLI_SHA256: 64a6693919b85003f8af5da9485cd2e6ab1c1ded45f8ba72fa29eee65bebcf56
+  # What the agent may change, and what a sync PR may touch (that plus the snapshot).
+  AGENT_RE: '^(skills/|CHANGELOG\.md$)'
   ALLOWED_PATHS_RE: '^(skills/|CHANGELOG\.md$|api-sync/openapi\.snapshot\.json$)'
 
 jobs:
@@ -63,6 +78,10 @@ jobs:
       changed: ${{ steps.spec.outputs.changed }}
       hash: ${{ steps.spec.outputs.hash }}
       short: ${{ steps.spec.outputs.short }}
+      mode: ${{ steps.spec.outputs.mode }}
+      base: ${{ steps.spec.outputs.base }}
+      ai_enabled: ${{ steps.ai.outputs.enabled }}
+      ai_outcome: ${{ steps.agent.outcome }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -95,7 +114,7 @@ jobs:
             exit 1
           fi
           hash="$(sha256sum "$live" | cut -c1-12)"
-          { echo "hash=$hash"; echo "short=${hash:0:7}"; } >> "$GITHUB_OUTPUT"
+          { echo "hash=$hash"; echo "short=${hash:0:7}"; echo "base=$(git rev-parse HEAD)"; } >> "$GITHUB_OUTPUT"
 
           if [ ! -f "$SNAPSHOT" ]; then
             mode=bootstrap
@@ -149,24 +168,49 @@ jobs:
         id: ai
         if: steps.spec.outputs.changed == 'true'
         env:
-          CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
+          HAS_KEY: ${{ secrets.CURSOR_API_KEY != '' }}
         run: |
-          if [ -n "$CURSOR_API_KEY" ]; then
+          if [ "$HAS_KEY" = "true" ]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
             echo "::notice title=Skills not updated::CURSOR_API_KEY is not set, so the agent did not update the skills. The PR lists what the checks found."
           fi
 
-      - name: Install Cursor CLI
+      # A fixed version, checked against a hash kept here: whatever is installed
+      # runs next to the key. To upgrade, change both values together. Cursor's
+      # installer (https://cursor.com/install) names the current version and hash.
+      - name: Install Cursor CLI (pinned)
         if: steps.ai.outputs.enabled == 'true'
         run: |
-          curl https://cursor.com/install -fsS | bash
-          echo "$HOME/.cursor/bin" >> "$GITHUB_PATH"
+          set -euo pipefail
+          archive="$RUNNER_TEMP/cursor-cli.tar.gz"
+          dir="$HOME/.local/share/cursor-agent/versions/$CURSOR_CLI_VERSION"
+          curl -fsSL --proto '=https' --retry 3 --max-time 180 \
+            "https://downloads.cursor.com/lab/$CURSOR_CLI_VERSION/linux/x64/agent-cli-package.tar.gz" -o "$archive"
+          echo "$CURSOR_CLI_SHA256  $archive" | sha256sum -c -
+          mkdir -p "$dir" "$HOME/.local/bin"
+          tar --strip-components=1 -xzf "$archive" -C "$dir"
+          ln -sf "$dir/cursor-agent" "$HOME/.local/bin/agent"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
+      # The agent has no shell, so it can't run jq, diff or the validator.
+      # API_SYNC_SPEC makes the validator check the map against the live spec.
+      - name: Prepare what the agent reads
+        if: steps.ai.outputs.enabled == 'true'
+        run: |
+          mkdir -p api-sync
+          cp "$RUNNER_TEMP/openapi.live.json" "$LIVE_COPY"
+          if [ -f "$SNAPSHOT" ]; then
+            git diff --no-index -U10 -- "$SNAPSHOT" "$LIVE_COPY" > "$SPEC_DIFF" || true
+          fi
+          API_SYNC_SPEC="$LIVE_COPY" npm run --silent validate -- --base origin/main > "$REPORT" 2>&1 || true
+          cat "$REPORT"
+
       # Written at run time only, so it never changes anyone's local Cursor
-      # setup. Print mode may edit workspace files without asking, so deny
+      # setup. No shell, web or MCP access: any command would inherit the key
+      # (`jq env` prints it), and tests or npm scripts would run agent-written
+      # code with it. Print mode may edit workspace files without asking, so deny
       # rules (which win over allow rules) fence off everything but skills/ and
       # CHANGELOG.md, and the step after the agent reverts anything outside them.
       - name: Restrict what the agent may run and write
@@ -179,31 +223,18 @@ jobs:
               "allow": [
                 "Read(**)",
                 "Write(skills/**)",
-                "Write(CHANGELOG.md)",
-                "Shell(git:status*)",
-                "Shell(git:diff*)",
-                "Shell(git:show*)",
-                "Shell(git:log*)",
-                "Shell(npm:run*)",
-                "Shell(npm:test*)",
-                "Shell(node:scripts/validate/cli.mjs*)",
-                "Shell(jq)"
+                "Write(CHANGELOG.md)"
               ],
               "deny": [
-                "Shell(git:add*)",
-                "Shell(git:commit*)",
-                "Shell(git:push*)",
-                "Shell(git:checkout*)",
-                "Shell(git:reset*)",
-                "Shell(git:config*)",
-                "Shell(npm:run release*)",
-                "Shell(npm:install*)",
-                "Shell(npm:ci*)",
-                "Shell(npm:publish*)",
-                "Shell(curl)",
-                "Shell(wget)",
-                "Shell(gh)",
-                "Shell(rm)",
+                "Shell(*)",
+                "Shell(**)",
+                "WebFetch(*)",
+                "Mcp(*:*)",
+                "Read(/proc/**)",
+                "Read(/home/runner/.config/**)",
+                "Read(/home/runner/.cursor/**)",
+                "Read(.env*)",
+                "Write(/home/runner/work/_temp/**)",
                 "Write(.git/**)",
                 "Write(.github/**)",
                 "Write(.cursor/**)",
@@ -212,16 +243,19 @@ jobs:
                 "Write(test/**)",
                 "Write(templates/**)",
                 "Write(package.json)",
-                "Write(package-lock.json)",
-                "Read(.env*)"
+                "Write(package-lock.json)"
               ]
             }
           }
           JSON
+          # With these gone, any ignored file left afterwards was written by the
+          # agent, and the leak check reads it. This job doesn't need them again.
+          rm -rf node_modules
+          # Git config can name programs to run, and git runs while a later step
+          # holds the key. So .git is read-only while the agent works.
+          chmod -R a-w .git
 
-      # API_SYNC_SPEC makes `npm run validate` check the map against the live
-      # spec, because the snapshot is only written after the agent finishes.
-      # CURSOR_API_KEY lives in this step's env only.
+      # The agent runs with CURSOR_API_KEY in its env.
       - name: Update the skills with Cursor
         id: agent
         if: steps.ai.outputs.enabled == 'true'
@@ -230,34 +264,38 @@ jobs:
         env:
           CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
           CURSOR_MODEL: ${{ vars.CURSOR_MODEL || 'grok-4.7-high' }}
+          # By default the CLI writes the key to ~/.config/cursor/auth.json.
+          AGENT_CLI_CREDENTIAL_STORE: memory
           MODE: ${{ steps.spec.outputs.mode }}
         run: |
-          export API_SYNC_SPEC="$RUNNER_TEMP/openapi.live.json"
           if [ "$MODE" = bootstrap ]; then
             previous="none: bootstrap mode, audit every skill that calls the API against the whole spec"
           else
-            previous="$SNAPSHOT"
+            previous="$SNAPSHOT (diff to the live spec: $SPEC_DIFF)"
           fi
-          agent --version
+          agent --disable-auto-update --version
           # stdin is closed so print mode never waits for input.
-          agent -p --trust --model "$CURSOR_MODEL" --output-format json \
-            "Follow the instructions in .github/prompts/api-sync.md. Mode: $MODE. Live spec (new): $API_SYNC_SPEC. Previous snapshot: $previous. API_SYNC_SPEC is set, so npm run validate checks the map against the live spec.
+          agent --disable-auto-update -p --trust --model "$CURSOR_MODEL" --output-format json \
+            "Follow the instructions in .github/prompts/api-sync.md. Mode: $MODE. Live spec (new): $LIVE_COPY. Previous snapshot: $previous. The validator's report on today's skills against the live spec: $REPORT.
 
           $(cat "$RUNNER_TEMP/api-sync-changes.txt")" \
             < /dev/null > "$RUNNER_TEMP/agent-result.json"
 
       - name: Keep only the agent's skills and CHANGELOG edits
         if: steps.ai.outputs.enabled == 'true'
+        env:
+          GIT_CONFIG_GLOBAL: /dev/null
         run: |
-          rm -rf .cursor/cli.json
-          # Anything the agent touched outside skills/ and CHANGELOG.md is put back.
-          stray="$(git status --porcelain --untracked-files=all | awk '{print $NF}' | grep -vE '^(skills/|CHANGELOG\.md$)' || true)"
-          if [ -n "$stray" ]; then
-            echo "::warning title=Agent edits reverted::The agent changed files outside skills/ and CHANGELOG.md; they were reverted: $(echo "$stray" | tr '\n' ' ')"
-            while IFS= read -r f; do
-              if git ls-files --error-unmatch -- "$f" >/dev/null 2>&1; then git checkout -- "$f"; else rm -f -- "$f"; fi
-            done <<< "$stray"
-          fi
+          chmod -R u+w .git
+          rm -f .cursor/cli.json "$LIVE_COPY" "$SPEC_DIFF" "$REPORT"
+          rmdir .cursor 2>/dev/null || true
+          # Anything the agent touched outside the files it may change is put back.
+          while IFS= read -r -d '' entry; do
+            f="${entry:3}"
+            if [[ "$f" =~ $AGENT_RE ]] && [ ! -L "$f" ]; then continue; fi
+            echo "::warning title=Agent edit reverted::Outside the files it may change, or not a regular file: $(printf '%q' "$f")"
+            if git ls-files --error-unmatch -- "$f" > /dev/null 2>&1; then git checkout -- "$f"; else rm -f -- "$f"; fi
+          done < <(git status --porcelain -z --untracked-files=all)
           # CHANGELOG.md: only lines under `## Unreleased` may change.
           if ! git diff --quiet -- CHANGELOG.md; then
             head_of() { sed '/^## Unreleased/q'; }
@@ -270,17 +308,107 @@ jobs:
           fi
           git status --short
 
-      - name: Write the new snapshot
-        if: steps.spec.outputs.changed == 'true'
+      # Fails the run, so nothing is uploaded, if the key (plain, reversed, hex or
+      # base64, or a piece of it) is in the agent's files, their names or its
+      # text. The script is read from the commit, not from the working tree the
+      # agent could write to.
+      - name: Stop if the Cursor key leaked
+        if: steps.ai.outputs.enabled == 'true'
+        env:
+          CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
+          GIT_CONFIG_GLOBAL: /dev/null
         run: |
+          set -euo pipefail
+          git show HEAD:scripts/check-agent-output.mjs > "$RUNNER_TEMP/check-agent-output.mjs"
+          node "$RUNNER_TEMP/check-agent-output.mjs" "$RUNNER_TEMP/agent-result.json"
+
+      # All that leaves this job. Ignored files stay behind.
+      - name: Hand over the agent's edits
+        if: steps.spec.outputs.changed == 'true'
+        env:
+          GIT_CONFIG_GLOBAL: /dev/null
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/agent-out"
+          mkdir -p "$out"
+          git add -A
+          git diff --cached --binary --no-renames > "$out/agent.patch"
+          git diff --cached --stat
+          cp "$RUNNER_TEMP/openapi.live.json" "$out/"
+          if [ -f "$RUNNER_TEMP/agent-result.json" ]; then cp "$RUNNER_TEMP/agent-result.json" "$out/"; fi
+
+      - name: Upload the agent's edits
+        if: steps.spec.outputs.changed == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: api-sync-agent
+          path: ${{ runner.temp }}/agent-out/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Summary
+        if: always()
+        env:
+          CHANGED: ${{ steps.spec.outputs.changed }}
+          MODE: ${{ steps.spec.outputs.mode }}
+          HASH: ${{ steps.spec.outputs.hash }}
+          AGENT: ${{ steps.ai.outputs.enabled == 'true' && steps.agent.outcome || 'skipped (no CURSOR_API_KEY)' }}
+        run: |
+          {
+            echo "### API sync: propose"
+            echo "Spec: $SPEC_URL (sha256 ${HASH:-unknown})"
+            if [ "$CHANGED" = "true" ]; then
+              echo "Mode: $MODE · agent pass: $AGENT"
+            else
+              echo "No change to sync."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Runs agent-written files, so it must never get a secret or a write token.
+  check:
+    needs: propose
+    if: needs.propose.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout the commit the agent worked on
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.propose.outputs.base }}
+          fetch-depth: 0 # version-bumped compares against origin/main
+          persist-credentials: false
+
+      # No npm cache: agent-written files could change what later runs restore.
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - run: npm ci
+
+      - name: Download the agent's edits
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: api-sync-agent
+          path: ${{ runner.temp }}/agent-out
+
+      - name: Apply the edits and write the snapshot
+        run: |
+          set -euo pipefail
+          in="$RUNNER_TEMP/agent-out"
+          # Empty when the agent did not run or changed nothing.
+          if [ -s "$in/agent.patch" ]; then git apply --index --binary "$in/agent.patch"; fi
           mkdir -p "$(dirname "$SNAPSHOT")"
-          cp "$RUNNER_TEMP/openapi.live.json" "$SNAPSHOT"
+          cp "$in/openapi.live.json" "$SNAPSHOT"
+          git status --short
 
       # Runs against the new snapshot. Failures are reported in the PR, not
       # here, so the PR still opens for a human to finish.
       - name: Run the repo checks
         id: checks
-        if: steps.spec.outputs.changed == 'true'
         run: |
           check() {
             local name="$1"; shift
@@ -292,28 +420,20 @@ jobs:
           check validate npm run validate -- --base origin/main
           check test npm test
 
-      # Long text goes to files, not step outputs. The agent's summary and the
-      # check output are scrubbed of the Cursor key before they leave this job.
+      # Long text goes to files, not step outputs. The agent's text already passed
+      # the leak check.
       - name: Build the patch and PR body
-        if: steps.spec.outputs.changed == 'true'
         env:
-          CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
-          AI_ENABLED: ${{ steps.ai.outputs.enabled }}
-          AI_OUTCOME: ${{ steps.agent.outcome }}
-          MODE: ${{ steps.spec.outputs.mode }}
-          HASH: ${{ steps.spec.outputs.hash }}
+          AI_ENABLED: ${{ needs.propose.outputs.ai_enabled }}
+          AI_OUTCOME: ${{ needs.propose.outputs.ai_outcome }}
+          MODE: ${{ needs.propose.outputs.mode }}
+          HASH: ${{ needs.propose.outputs.hash }}
           VALIDATE_OK: ${{ steps.checks.outputs.validate_ok }}
           TEST_OK: ${{ steps.checks.outputs.test_ok }}
         run: |
           out="$RUNNER_TEMP/api-sync-out"
           mkdir -p "$out"
-          result="$RUNNER_TEMP/agent-result.json"
-          scrub() {
-            local text
-            text="$(cat)"
-            if [ -n "$CURSOR_API_KEY" ]; then text="${text//"$CURSOR_API_KEY"/***}"; fi
-            printf '%s\n' "$text"
-          }
+          result="$RUNNER_TEMP/agent-out/agent-result.json"
 
           # `result` holds all of the agent's messages; the prompt has it end
           # with "Summary:", and only that part goes in the PR.
@@ -361,18 +481,13 @@ jobs:
             echo "GitHub doesn't start CI on PRs opened by this workflow. Close and reopen this PR to run \`Validate skill integrity\`, fix anything it reports on this branch, then merge. Merging releases the pack, and the website's \`Skills mirror sync\` picks up the skill changes."
             echo
             echo "Later runs update this PR in place until it is merged."
-          } | scrub > "$out/pr-body.md"
+          } > "$out/pr-body.md"
 
           git add -A -- skills CHANGELOG.md "$SNAPSHOT"
-          git diff --cached --binary > "$out/api-sync.patch"
-          if [ -n "$CURSOR_API_KEY" ] && grep -qF -- "$CURSOR_API_KEY" "$out/api-sync.patch"; then
-            echo "::error title=Secret in patch::The proposed changes contain the Cursor API key. Nothing was proposed."
-            exit 1
-          fi
+          git diff --cached --binary --no-renames > "$out/api-sync.patch"
           git diff --cached --stat
 
       - name: Upload the proposal
-        if: steps.spec.outputs.changed == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: api-sync-proposal
@@ -383,28 +498,15 @@ jobs:
       - name: Summary
         if: always()
         env:
-          CHANGED: ${{ steps.spec.outputs.changed }}
-          MODE: ${{ steps.spec.outputs.mode }}
-          HASH: ${{ steps.spec.outputs.hash }}
-          AGENT: ${{ steps.ai.outputs.enabled == 'true' && steps.agent.outcome || 'skipped (no CURSOR_API_KEY)' }}
           VALIDATE_OK: ${{ steps.checks.outputs.validate_ok }}
           TEST_OK: ${{ steps.checks.outputs.test_ok }}
         run: |
-          {
-            echo "### API sync: propose"
-            echo "Spec: $SPEC_URL (sha256 ${HASH:-unknown})"
-            if [ "$CHANGED" = "true" ]; then
-              echo "Mode: $MODE · agent pass: $AGENT"
-              echo "validate: ${VALIDATE_OK:-not run} · test: ${TEST_OK:-not run}"
-            else
-              echo "No change to sync."
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
+          echo "### API sync: validate ${VALIDATE_OK:-not run} · test ${TEST_OK:-not run}" >> "$GITHUB_STEP_SUMMARY"
 
   # Holds the write token, so it runs nothing from the repo or the agent: no
   # npm, no repo scripts. It only applies the patch and opens the PR.
   open-pr:
-    needs: propose
+    needs: [propose, check]
     if: needs.propose.outputs.changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -425,8 +527,10 @@ jobs:
 
       - name: Apply the patch to allowed paths only
         run: |
+          set -euo pipefail
           git apply --index --binary "$RUNNER_TEMP/api-sync/api-sync.patch"
-          touched="$(git diff --cached --name-only)"
+          # --no-renames: a rename would hide the path it deletes.
+          touched="$(git diff --cached --name-only --no-renames)"
           if [ -z "$touched" ]; then
             echo "::error title=Empty proposal::The patch changed nothing."
             exit 1
@@ -434,6 +538,10 @@ jobs:
           outside="$(echo "$touched" | grep -vE "$ALLOWED_PATHS_RE" || true)"
           if [ -n "$outside" ]; then
             echo "::error title=Patch outside allowed paths::$(echo "$outside" | tr '\n' ' ')"
+            exit 1
+          fi
+          if git diff --cached --raw --no-renames | grep -E '^:[0-7]+ (120000|160000) '; then
+            echo "::error title=Patch adds a symlink or submodule::Refusing to open the PR."
             exit 1
           fi
           echo "$touched"
