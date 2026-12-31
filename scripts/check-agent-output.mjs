@@ -42,9 +42,13 @@ export function keyPieces(key) {
   return [...pieces];
 }
 
+/** Text with escapes like \n and \u0041 resolved: JSON and source code spell a line break as a letter. */
+const decodeEscapes = (text) =>
+  text.replace(/\\+(?:u([0-9a-f]{4})|x([0-9a-f]{2})|[nrtbfv0])/gi, (_, u, x) => (u || x ? String.fromCharCode(Number.parseInt(u ?? x, 16)) : ""));
+
 export function hasKey(text, pieces) {
-  const clean = normalise(text);
-  return pieces.some((piece) => clean.includes(piece));
+  const forms = [normalise(text), normalise(decodeEscapes(text))];
+  return pieces.some((piece) => forms.some((form) => form.includes(piece)));
 }
 
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).split("\0").filter(Boolean);

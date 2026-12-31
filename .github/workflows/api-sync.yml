@@ -233,27 +233,30 @@ jobs:
                 "Read(/proc/**)",
                 "Read(/home/runner/.config/**)",
                 "Read(/home/runner/.cursor/**)",
-                "Read(.env*)",
+                "Read(**/.env*)",
                 "Write(/home/runner/work/_temp/**)",
-                "Write(.git/**)",
-                "Write(.github/**)",
-                "Write(.cursor/**)",
-                "Write(api-sync/**)",
-                "Write(scripts/**)",
-                "Write(test/**)",
-                "Write(templates/**)",
-                "Write(package.json)",
-                "Write(package-lock.json)"
+                "Write(./.git/**)",
+                "Write(./.github/**)",
+                "Write(./.cursor/**)",
+                "Write(./api-sync/**)",
+                "Write(./scripts/**)",
+                "Write(./test/**)",
+                "Write(./templates/**)",
+                "Write(./package.json)",
+                "Write(./package-lock.json)"
               ]
             }
           }
           JSON
+          # The CLI ignores relative deny rules, so make them absolute.
+          sed -i "s#(\./#($GITHUB_WORKSPACE/#" .cursor/cli.json
           # With these gone, any ignored file left afterwards was written by the
           # agent, and the leak check reads it. This job doesn't need them again.
           rm -rf node_modules
           # Git config can name programs to run, and git runs while a later step
-          # holds the key. So .git is read-only while the agent works.
-          chmod -R a-w .git
+          # holds the key. So .git is read-only while the agent works, and so are
+          # its own permissions in .cursor.
+          chmod -R a-w .git .cursor
 
       # The agent runs with CURSOR_API_KEY in its env.
       - name: Update the skills with Cursor
@@ -281,12 +284,14 @@ jobs:
           $(cat "$RUNNER_TEMP/api-sync-changes.txt")" \
             < /dev/null > "$RUNNER_TEMP/agent-result.json"
 
+      # Also without a Cursor key: the files prepared above must not be handed over.
       - name: Keep only the agent's skills and CHANGELOG edits
-        if: steps.ai.outputs.enabled == 'true'
+        if: steps.spec.outputs.changed == 'true'
         env:
           GIT_CONFIG_GLOBAL: /dev/null
         run: |
           chmod -R u+w .git
+          if [ -d .cursor ]; then chmod -R u+w .cursor; fi
           rm -f .cursor/cli.json "$LIVE_COPY" "$SPEC_DIFF" "$REPORT"
           rmdir .cursor 2>/dev/null || true
           # Anything the agent touched outside the files it may change is put back.
@@ -295,7 +300,7 @@ jobs:
             if [[ "$f" =~ $AGENT_RE ]] && [ ! -L "$f" ]; then continue; fi
             echo "::warning title=Agent edit reverted::Outside the files it may change, or not a regular file: $(printf '%q' "$f")"
             if git ls-files --error-unmatch -- "$f" > /dev/null 2>&1; then git checkout -- "$f"; else rm -f -- "$f"; fi
-          done < <(git status --porcelain -z --untracked-files=all)
+          done < <(git status --porcelain -z --no-renames --untracked-files=all)
           # CHANGELOG.md: only lines under `## Unreleased` may change.
           if ! git diff --quiet -- CHANGELOG.md; then
             head_of() { sed '/^## Unreleased/q'; }

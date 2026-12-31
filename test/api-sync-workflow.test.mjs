@@ -89,10 +89,17 @@ for (const { file, clean, runs } of WORKFLOWS) {
     });
 
     it("keeps the agent from changing git config that later runs with the key", () => {
-      assert.match(steps[agent - 1].code, /chmod -R a-w \.git\n/);
+      assert.match(steps[agent - 1].code, /chmod -R a-w \.git \.cursor\n/);
       for (const name of ["Keep only the agent's", "Stop if the Cursor key leaked"]) {
         assert.match(steps[indexOf(name)].code, /GIT_CONFIG_GLOBAL: \/dev\/null/, name);
       }
+    });
+
+    it("puts prepared and stray files back whenever a patch is handed over, also without a Cursor key", () => {
+      const condition = (name) => /\n {8}if: (.+)\n/.exec(steps[indexOf(name)].code)?.[1];
+      assert.equal(condition("Keep only the agent's"), condition("Hand over the agent's edits"));
+      // Without --no-renames, a rename is one entry with two paths, and the second is missed.
+      assert.match(steps[indexOf("Keep only the agent's")].code, /git status --porcelain -z --no-renames --untracked-files=all/);
     });
 
     it("refuses to commit a symlink, also one that replaces a file", () => {
@@ -112,6 +119,9 @@ for (const { file, clean, runs } of WORKFLOWS) {
         [],
       );
       for (const rule of ["Shell(*)", "WebFetch(*)", "Mcp(*:*)", "Read(/proc/**)"]) assert.ok(deny.includes(rule), rule);
+      // The CLI ignores relative deny rules, so the step makes ./ rules absolute.
+      for (const rule of deny.filter((rule) => /^(?:Read|Write)\(/.test(rule))) assert.match(rule, /\((?:\.\/|\/|\*\*\/)/);
+      assert.ok(steps[agent - 1].code.includes('sed -i "s#(\\./#($GITHUB_WORKSPACE/#" .cursor/cli.json'));
     });
 
     it("installs a fixed Cursor CLI version and checks its hash", () => {
@@ -162,6 +172,14 @@ describe("check-agent-output", () => {
     for (const prefix of ["", "a", "ab", "abc"]) {
       for (const encoding of ["base64", "base64url"]) assert.ok(hasKey(Buffer.from(`${prefix}${KEY}zz`).toString(encoding), pieces), prefix);
     }
+  });
+
+  it("finds the key split over lines in JSON or source code, where a line break is a letter", () => {
+    const lines = KEY.match(/.{1,8}/g).join("\n");
+    const json = JSON.stringify({ result: lines });
+    const codes = [...KEY].map((c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`).join("");
+    for (const text of [json, JSON.stringify({ result: json }), `"${codes}"`]) assert.ok(hasKey(text, pieces), text);
+    assert.equal(run(() => {}, json).status, 1);
   });
 
   it("passes ordinary edits", () => {
