@@ -46,7 +46,7 @@ CRM syncs   ████████████████████  ✓ 1,
 ### CRM syncs
 `2026-09-21 → 2026-09-28`
 
-- ✓ No sync errors · 12 benign skips
+- ✓ No sync errors · 12 benign skips · 0 held
 ````
 
 ## Auto-disabled endpoint and sync errors
@@ -90,7 +90,7 @@ CRM syncs   ███████████████████░  ✗ 1,
 ### CRM syncs
 `2026-09-21 → 2026-09-28`
 
-- ✗ 61 errors — sync.failed fires on the first auth/billing error, else after 3 in a row per source × connection · 12 benign skips
+- ✗ 61 errors — sync.failed fires on the first auth/billing error, else after 3 in a row per source × connection · 12 benign skips · 0 held
 
 ### Next
 1. Fix the receiver at hooks.example.com (it returned 5xx before auto-disabling), then re-enable it
@@ -141,7 +141,7 @@ CRM syncs   ████████████████████  ✓ 31
 ### CRM syncs
 `2026-09-21 → 2026-09-28 · connection 177`
 
-- ✓ No sync errors · 4 benign skips
+- ✓ No sync errors · 4 benign skips · 0 held
 
 ### Next
 1. Create an account-scoped key and rerun: https://outboundsync.com/docs/api/authentication/creating-api-keys/

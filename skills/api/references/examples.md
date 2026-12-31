@@ -118,7 +118,7 @@ Calls: `get_account_metrics` (`2026-09-21T00:00:00Z` → `2026-09-28T00:00:00Z`)
 
 ```text
 Requests    1,318 received
-Syncs       ███████████████████░  95% ok · 12 benign skips · 61 error
+Syncs       ███████████████████░  95% ok · 12 benign skips · 61 error · 8 held
 Deliveries  ████████████████████  100% ok · 0 error
 ```
 

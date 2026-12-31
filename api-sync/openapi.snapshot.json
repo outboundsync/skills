@@ -221,7 +221,7 @@
         }
       },
       "SyncStatusQuery": {
-        "description": "Filter by sync outcome.",
+        "description": "Filter by sync outcome. `error` does not include events held while a\nsource had CRM sync turned off; use `held` for those.\n",
         "example": "error",
         "in": "query",
         "name": "status",
@@ -283,7 +283,7 @@
             }
           }
         },
-        "description": "Sync retry is not eligible, or a source bulk retry cannot start.\nMessages include: `Sync is not eligible for retry`,\n`Sync is missing webhook or connection context`,\n`Retry is only supported for HubSpot and Salesforce syncs`,\n`Sync payload is no longer available to retry`,\n`User is not approved for this webhook`,\n`Sync is paused for this connection`, or\n`Sync is paused for this webhook receiver`.\nA pause or missing entitlement does not start the 24-hour window.\nA bulk retry already requested inside its 24-hour window is\n`SyncBulkRetryConflict` on `POST /api/v1/sources/{sourceId}/syncs/retry`,\nnot this schema. That body includes `retryAvailableAt` and\n`retryAfterSeconds`, and its message points at\n`POST /api/v1/syncs/{id}/retry`, which has no daily limit.\n"
+        "description": "Sync retry is not eligible, or a source bulk retry cannot start.\nMessages include: `Sync is not eligible for retry`,\n`Sync is missing webhook or connection context`,\n`Retry is only supported for HubSpot and Salesforce syncs`,\n`Sync payload is no longer available to retry`,\n`User is not approved for this webhook`,\n`Sync is paused for this connection`, or\n`Sync is turned off for this source`.\nA pause or missing entitlement does not start the 24-hour window.\nA bulk retry already requested inside its 24-hour window is\n`SyncBulkRetryConflict` on `POST /api/v1/sources/{sourceId}/syncs/retry`,\nnot this schema. That body includes `retryAvailableAt` and\n`retryAfterSeconds`, and its message points at\n`POST /api/v1/syncs/{id}/retry`, which has no daily limit.\n"
       },
       "Forbidden": {
         "content": {
@@ -1480,6 +1480,13 @@
       "DestinationResource": {
         "additionalProperties": false,
         "properties": {
+          "bindings": {
+            "description": "Per-source bindings for this URL. Use this for includeSyncContext and forwarding; the top-level flags are any-binding aggregates.",
+            "items": {
+              "$ref": "#/components/schemas/DestinationSourceBinding"
+            },
+            "type": "array"
+          },
           "connectionId": {
             "type": "integer"
           },
@@ -1499,6 +1506,10 @@
           },
           "id": {
             "type": "integer"
+          },
+          "includeSyncContext": {
+            "description": "True if any binding has includeSyncContext (same any-binding aggregation as isDelayed).",
+            "type": "boolean"
           },
           "isDelayed": {
             "description": "True if any binding is delayed.",
@@ -1522,8 +1533,41 @@
           "connectionId",
           "eventTypes",
           "isDelayed",
+          "includeSyncContext",
           "sourceIds",
+          "bindings",
           "createdAt"
+        ],
+        "type": "object"
+      },
+      "DestinationSourceBinding": {
+        "additionalProperties": false,
+        "properties": {
+          "eventTypes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "forwarding": {
+            "$ref": "#/components/schemas/ForwardingTimingKind"
+          },
+          "includeSyncContext": {
+            "type": "boolean"
+          },
+          "isDelayed": {
+            "type": "boolean"
+          },
+          "sourceId": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sourceId",
+          "eventTypes",
+          "isDelayed",
+          "includeSyncContext",
+          "forwarding"
         ],
         "type": "object"
       },
@@ -1617,6 +1661,80 @@
           "data",
           "hasMore",
           "nextCursor"
+        ],
+        "type": "object"
+      },
+      "ForwardingCrmRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "object": {
+            "type": "string"
+          },
+          "url": {
+            "format": "uri",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object",
+          "id"
+        ],
+        "type": "object"
+      },
+      "ForwardingSyncInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "success",
+              "failed",
+              "skipped"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "type": "object"
+      },
+      "ForwardingTimingKind": {
+        "description": "Immediate or delayed forwarding. Same value as outboundsync.forwarding on a destination POST.",
+        "enum": [
+          "immediate",
+          "delayed"
+        ],
+        "type": "string"
+      },
+      "ForwardingTransform": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "enum": [
+              "payload_too_large"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "html_stripped"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "reason"
         ],
         "type": "object"
       },
@@ -1883,6 +2001,51 @@
           "id",
           "name",
           "role"
+        ],
+        "type": "object"
+      },
+      "OutboundSyncForwardingContext": {
+        "additionalProperties": false,
+        "description": "Additive `outboundsync` sibling on a destination POST when\n`includeSyncContext` is true. Sequencer fields stay at the root.\nImmediate context omits `sync` and sends `records: []`. Delayed\ncontext includes CRM record IDs after a successful sync.\n",
+        "properties": {
+          "connectionId": {
+            "type": "integer"
+          },
+          "crm": {
+            "type": "string"
+          },
+          "forwarding": {
+            "$ref": "#/components/schemas/ForwardingTimingKind"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/ForwardingCrmRecord"
+            },
+            "type": "array"
+          },
+          "sourceId": {
+            "type": "integer"
+          },
+          "sync": {
+            "$ref": "#/components/schemas/ForwardingSyncInfo"
+          },
+          "transforms": {
+            "items": {
+              "$ref": "#/components/schemas/ForwardingTransform"
+            },
+            "type": "array"
+          },
+          "version": {
+            "enum": [
+              1
+            ],
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "forwarding",
+          "records"
         ],
         "type": "object"
       },
@@ -2242,7 +2405,7 @@
             ]
           },
           "syncEnabled": {
-            "description": "Per-source CRM sync switch. When false, inbound events are held and not synced to the CRM, and retry returns 409.",
+            "description": "Per-source CRM sync switch. When false, inbound events are logged but not synced to the CRM, and retry returns 409. They are `held`, or `error` if the connection itself is unpaid or paused.",
             "type": "boolean"
           },
           "url": {
@@ -2319,6 +2482,14 @@
             },
             "type": "array"
           },
+          "forwarding": {
+            "$ref": "#/components/schemas/ForwardingTimingKind",
+            "description": "Immediate or delayed forwarding — same value as outboundsync.forwarding on POSTs to this binding."
+          },
+          "includeSyncContext": {
+            "description": "Per-binding. When true, destination POSTs include an additive outboundsync sibling.",
+            "type": "boolean"
+          },
           "isDelayed": {
             "type": "boolean"
           },
@@ -2331,7 +2502,9 @@
           "url",
           "description",
           "eventTypes",
-          "isDelayed"
+          "isDelayed",
+          "forwarding",
+          "includeSyncContext"
         ],
         "type": "object"
       },
@@ -2643,10 +2816,14 @@
       },
       "SyncMetrics": {
         "additionalProperties": false,
-        "description": "Exact counts over the whole from/to window, classified exactly like each sync's `status` in `GET /api/v1/syncs`, so `success + warning + error` equals the number of syncs listed for the same filters.",
+        "description": "Exact counts over the whole from/to window, classified exactly like each sync's `status` in `GET /api/v1/syncs`, so `success + warning + error + held` equals the number of syncs listed for the same filters.",
         "properties": {
           "error": {
             "description": "Includes syncs that never recorded a result (interrupted before completing, or in flight for the few seconds a sync takes) — the same rows `GET /api/v1/syncs?status=error` returns.",
+            "type": "integer"
+          },
+          "held": {
+            "description": "Events received while their source had CRM sync turned off. Not failures.",
             "type": "integer"
           },
           "success": {
@@ -2659,7 +2836,8 @@
         "required": [
           "success",
           "warning",
-          "error"
+          "error",
+          "held"
         ],
         "type": "object"
       },
@@ -2693,7 +2871,7 @@
             "type": "string"
           },
           "error": {
-            "description": "CRM result payload when present; otherwise null."
+            "description": "CRM result payload when present; otherwise null. For a `held` sync it is the reason, `{ \"code\": \"SOURCE_SYNC_OFF\", \"message\": \"Sync is turned off for this source\" }`."
           },
           "eventType": {
             "type": [
@@ -2770,10 +2948,12 @@
         "type": "object"
       },
       "SyncStatus": {
+        "description": "`held` means the source had CRM sync turned off when the event arrived, so nothing was sent to the CRM. It is not a failure. Turning sync back on does not send held events; HubSpot and Salesforce syncs can be retried. Events blocked by billing or a paused connection are `error`, as are events held before this status existed. More values may be added; treat an unknown one as neither success nor failure.",
         "enum": [
           "success",
           "warning",
-          "error"
+          "error",
+          "held"
         ],
         "type": "string"
       },
@@ -3988,7 +4168,7 @@
     },
     "/api/v1/destinations": {
       "get": {
-        "description": "Forwarding destination catalog for accessible connections — customer\nURLs OutboundSync forwards received events to. Distinct from reply\nrelays. Bindings also appear nested on `GET /api/v1/sources`.\n\nNot cursor-paginated. Rows are ordered by id ascending. When the key\nhas no accessible connections, the response is `{ \"destinations\": [] }`.\n",
+        "description": "Forwarding destination catalog for accessible connections — customer\nURLs OutboundSync forwards received events to. Distinct from reply\nrelays. Bindings also appear nested on `GET /api/v1/sources`.\n\nPer-source truth is `bindings[]` (`sourceId`, `eventTypes`,\n`isDelayed`, `includeSyncContext`, `forwarding`). Top-level\n`isDelayed` / `includeSyncContext` are any-binding aggregates.\n`forwarding` is `immediate` or `delayed` — the same value stamped\non `outboundsync.forwarding` when context is enabled.\n\nNot cursor-paginated. Rows are ordered by id ascending. When the key\nhas no accessible connections, the response is `{ \"destinations\": [] }`.\n",
         "operationId": "listDestinations",
         "responses": {
           "200": {
@@ -4732,7 +4912,7 @@
     },
     "/api/v1/sources/{sourceId}/syncs/retry": {
       "post": {
-        "description": "No request body. Requires the API key's `write` scope. The write check\nruns before the source is loaded, so a read-only key receives 403 even\nfor an unknown id.\n\nEnqueue only. Re-queues recorded errors from the last 30 days for that\nsource. Warnings are skipped. Syncs with no result row (in flight, or\ninterrupted before a result was saved) are not included; retry those\nwith `POST /api/v1/syncs/{id}/retry`. HubSpot and Salesforce only.\n`queued: true` means the batch was accepted, including when no rows\nare eligible. It does not mean every row is already on the CRM queue.\n\nBefore calling this, retry one sync that already has a recorded error\nwith `POST /api/v1/syncs/{id}/retry` and read that same id until it\nsucceeds. That checks the remediation is in place. This route spends\nthe source's 24-hour window even when the underlying issue is still\nbroken, and a later failure in the batch does not return the window.\nList ids with `GET /api/v1/syncs?status=error` or\n`GET /api/v1/sources/{sourceId}/syncs?status=error`.\n\nOne bulk retry per source per 24 hours, measured from this request.\n`retryAvailableAt` is when the next bulk retry will be accepted.\n`retryAfterSeconds` is how long remains from this response. A 409 for\na source already inside that window returns the same two fields.\n\n`POST /api/v1/syncs/{id}/retry` has no daily limit and stays available\nduring the bulk window.\n",
+        "description": "No request body. Requires the API key's `write` scope. The write check\nruns before the source is loaded, so a read-only key receives 403 even\nfor an unknown id.\n\nEnqueue only. Re-queues recorded errors and held syncs from the last 30\ndays for that source. Warnings are skipped. Syncs with no result row (in flight, or\ninterrupted before a result was saved) are not included; retry those\nwith `POST /api/v1/syncs/{id}/retry`. HubSpot and Salesforce only.\n`queued: true` means the batch was accepted, including when no rows\nare eligible. It does not mean every row is already on the CRM queue.\n\nBefore calling this, retry one sync that already has a recorded error\nwith `POST /api/v1/syncs/{id}/retry` and read that same id until it\nsucceeds. That checks the remediation is in place. This route spends\nthe source's 24-hour window even when the underlying issue is still\nbroken, and a later failure in the batch does not return the window.\nList ids with `GET /api/v1/syncs?status=error` or\n`GET /api/v1/sources/{sourceId}/syncs?status=error`.\n\nOne bulk retry per source per 24 hours, measured from this request.\n`retryAvailableAt` is when the next bulk retry will be accepted.\n`retryAfterSeconds` is how long remains from this response. A 409 for\na source already inside that window returns the same two fields.\n\n`POST /api/v1/syncs/{id}/retry` has no daily limit and stays available\nduring the bulk window.\n",
         "operationId": "retrySourceSyncs",
         "parameters": [
           {
@@ -4781,7 +4961,7 @@
                 }
               }
             },
-            "description": "Two bodies share this status.\n\n`SyncBulkRetryConflict`: a bulk retry for this source was already\nrequested inside the current 24-hour window. `retryAvailableAt` and\n`retryAfterSeconds` describe that window. Retry one sync with\n`POST /api/v1/syncs/{id}/retry`, which has no daily limit.\n\n`ApiError`: the bulk retry cannot start and the 24-hour window was\nnot taken. Messages are `Retry is only supported for HubSpot and\nSalesforce syncs`, `User is not approved for this webhook`,\n`Sync is paused for this connection`, or\n`Sync is paused for this webhook receiver`.\n"
+            "description": "Two bodies share this status.\n\n`SyncBulkRetryConflict`: a bulk retry for this source was already\nrequested inside the current 24-hour window. `retryAvailableAt` and\n`retryAfterSeconds` describe that window. Retry one sync with\n`POST /api/v1/syncs/{id}/retry`, which has no daily limit.\n\n`ApiError`: the bulk retry cannot start and the 24-hour window was\nnot taken. Messages are `Retry is only supported for HubSpot and\nSalesforce syncs`, `User is not approved for this webhook`,\n`Sync is paused for this connection`, or\n`Sync is turned off for this source`.\n"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -4951,7 +5131,7 @@
     },
     "/api/v1/syncs/{id}/retry": {
       "post": {
-        "description": "No request body. Requires the API key's `write` scope. Connection-scoped\nkeys can retry. The write check runs before the sync is loaded, so a\nread-only key receives 403 even for an unknown id.\n\nEnqueue only — the response does not wait for the CRM write. The retry\nupdates that same sync id. Read it again after the worker finishes.\nRetry is supported for HubSpot and Salesforce syncs whose status is\nerror. Success and warning are not eligible. This route has no daily\nlimit.\n\nUse this to confirm a fix on one recorded error before\n`POST /api/v1/sources/{sourceId}/syncs/retry`. A bulk retry spends that\nsource's 24-hour window even when the underlying issue is still broken.\n",
+        "description": "No request body. Requires the API key's `write` scope. Connection-scoped\nkeys can retry. The write check runs before the sync is loaded, so a\nread-only key receives 403 even for an unknown id.\n\nEnqueue only — the response does not wait for the CRM write. The retry\nupdates that same sync id. Read it again after the worker finishes.\nRetry is supported for HubSpot and Salesforce syncs whose status is\nerror or held. Success and warning are not eligible. A held sync can be\nretried once CRM sync is back on for its source. This route has no\ndaily limit.\n\nUse this to confirm a fix on one recorded error before\n`POST /api/v1/sources/{sourceId}/syncs/retry`. A bulk retry spends that\nsource's 24-hour window even when the underlying issue is still broken.\n",
         "operationId": "retrySync",
         "parameters": [
           {
