@@ -4,11 +4,15 @@ You run inside the `API sync` workflow. The OutboundSync API's public OpenAPI sp
 
 ## What changed
 
-The workflow message gives you the mode, the paths, and the operations that were added or removed.
+The workflow message gives you the mode and the operations that were added or removed. You have no shell: you can only read files and edit the ones listed below. The workflow prepared these for you (it deletes them after you finish):
 
-- **New spec:** the live spec, canonicalised with `jq -S .`, at the path given as "Live spec" (also in `$API_SYNC_SPEC`).
-- **Old spec:** `api-sync/openapi.snapshot.json`, or "none" in **bootstrap** mode.
-- **Update mode:** compare the two, for example `jq '.paths | keys' <file>`, `jq '.paths["/api/v1/syncs"]' <file>` or `jq '.components.schemas.<Name>' <file>` on each. Operations can also change their parameters, response fields, enums, security or descriptions without being added or removed. Update only what the change affects.
+- `api-sync/openapi.live.json`: the new spec, the live one canonicalised with `jq -S .`.
+- `api-sync/openapi.diff` (update mode only): the diff from the old spec, `api-sync/openapi.snapshot.json`, to the new one.
+- `api-sync/validate.txt`: what `npm run validate` says about today's skills against the new spec. Fix every error it lists.
+
+What to compare:
+
+- **Update mode:** read the diff. Operations can also change their parameters, response fields, enums, security or descriptions without being added or removed. Update only what the change affects.
 - **Bootstrap mode:** there is no old spec. Audit every skill that calls the API (see below) against the whole live spec and fix whatever disagrees with it.
 
 ## The surface you keep in sync
@@ -21,7 +25,7 @@ The workflow message gives you the mode, the paths, and the operations that were
 - **Trimmed copies:** `skills/preflight/references/endpoints.md`, `skills/sync-monitoring/references/endpoints.md` and the `## Mutations` table in `skills/sync-monitoring/SKILL.md` repeat rows from the canonical map. Every row they keep must match it exactly (path, tool and, in `endpoints.md` files, access). Add a row to a copy only when that skill uses the operation; remove rows for operations that no longer exist.
 - **Skills that call the API:** `api`, `preflight` and `sync-monitoring` (`SKILL.md` and `references/`). Update workflows, field names, enums, filters and output contracts that the change makes wrong. A new write operation is never called by a read-only skill; list it in the canonical map with `W` and "Not this skill" like the existing write rows, unless a skill already owns that kind of write.
 - `skills/*/references/examples.md`: change only when an output shape changed. Use illustrative data (`example.com`), never real customer data.
-- `grep -rn` other skills for a removed or renamed endpoint, tool or field, and fix those mentions.
+- Search the other skills for a removed or renamed endpoint, tool or field, and fix those mentions.
 
 ## Versions and changelog
 
@@ -39,5 +43,5 @@ Anything outside `skills/` and `CHANGELOG.md`: not `api-sync/` (the workflow wri
 - Describe only what the spec says. Never invent endpoints, fields, enums, MCP tools, limits or behavior. If the spec is ambiguous, leave the text as it is and say so in your summary.
 - If the change only touches wording that doesn't change what a skill does or tells the user, change nothing.
 - Don't commit, push, create branches or open pull requests.
-- When you're done, run `npm run validate -- --base origin/main` and `npm test`, and fix anything they report in the files you're allowed to edit. `API_SYNC_SPEC` is set, so the `endpoint-map-openapi` rule checks the map against the live spec.
+- The workflow runs `npm run validate -- --base origin/main` and `npm test` after you finish and puts the results in the pull request. Before you end, re-read your edits against the spec: every map row, every trimmed copy, a version bump for every skill you changed, and its `## Unreleased` line.
 - End your last message with a line that starts `Summary:`, followed by a short plain-text summary: which files and sections you changed and why, the version bumps, any `Spec conflicts to check:`, and anything a human should check. The workflow puts it in the pull request.
